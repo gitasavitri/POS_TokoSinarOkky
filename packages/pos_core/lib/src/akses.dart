@@ -51,6 +51,9 @@ enum Izin {
 
   /// Menyalakan mode latihan dari layar masuk (PIN SPV/Admin).
   nyalakanLatihan,
+
+  /// Menonaktifkan barang dari daftar jual toko (hilang dari kasir; riwayat tetap) atau mengaktifkannya lagi.
+  nonaktifkanBarang,
 }
 
 enum Akses {
@@ -94,6 +97,7 @@ Akses aksesUntuk(Peran peran, Izin izin) {
         case Izin.aturModalTetap:
         case Izin.imporStokAwal:
         case Izin.nyalakanLatihan:
+        case Izin.nonaktifkanBarang:
           return Akses.tidak;
       }
   }

@@ -93,6 +93,12 @@ void main() {
       expect(aksesUntuk(Peran.kasir, Izin.aturPrinter), Akses.tidak);
     });
 
+    test('nonaktifkan barang: hanya SPV dan Admin, kasir tidak', () {
+      expect(aksesUntuk(Peran.kasir, Izin.nonaktifkanBarang), Akses.tidak);
+      expect(aksesUntuk(Peran.spv, Izin.nonaktifkanBarang), Akses.ya);
+      expect(aksesUntuk(Peran.admin, Izin.nonaktifkanBarang), Akses.ya);
+    });
+
     test('kasir: lihat stok boleh, HPP/opname/hitung amplop/modal tetap tidak (revisi C, P)', () {
       expect(aksesUntuk(Peran.kasir, Izin.lihatStok), Akses.ya);
       expect(aksesUntuk(Peran.kasir, Izin.lihatHpp), Akses.tidak);

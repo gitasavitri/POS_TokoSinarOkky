@@ -185,6 +185,51 @@ void main() {
       expect(katalog.untukKasirBarcode('8990001', cabang.id), isNotNull);
     });
 
+    test('nonaktifkan barang: hilang dari kasir, stok dan riwayat tetap, outbox + log, bisa diaktifkan lagi', () {
+      final id = masukkanGula();
+      final outboxAwal = db.pilih("SELECT 1 FROM outbox WHERE tabel = 'barang_cabang'").length;
+      katalog.aturAktif(id, cabang.id, aktif: false, oleh: spv);
+      expect(katalog.untukKasirBarcode('8990001', cabang.id), isNull);
+      expect(katalog.cari('Gula', cabang.id), isEmpty);
+      expect(katalog.daftarToko(cabang.id), isEmpty);
+      expect(katalog.daftarNonaktif(cabang.id).map((b) => b.id), [id]);
+      expect(katalog.stok(id, cabang.id), 50, reason: 'stok tidak dihapus');
+      expect(db.pilih('SELECT 1 FROM barang WHERE id = ?', [id]), hasLength(1));
+      final terkirim = db.pilih("SELECT payload FROM outbox WHERE tabel = 'barang_cabang' ORDER BY created_at DESC, rowid DESC");
+      expect(terkirim.length, outboxAwal + 1, reason: 'perubahan ikut dikirim ke pusat');
+      expect(terkirim.first['payload'] as String, contains('"aktif":0'));
+      expect(db.pilih("SELECT 1 FROM log_aktivitas WHERE aksi = 'nonaktifkan_barang' AND pengguna_id = ?", [spv.id]), hasLength(1));
+
+      katalog.aturAktif(id, cabang.id, aktif: true, oleh: admin);
+      expect(katalog.untukKasirBarcode('8990001', cabang.id), isNotNull);
+      expect(katalog.daftarNonaktif(cabang.id), isEmpty);
+      expect(db.pilih("SELECT 1 FROM log_aktivitas WHERE aksi = 'aktifkan_barang'"), hasLength(1));
+    });
+
+    test('nonaktifkan barang: kasir ditolak, tidak ada yang berubah', () {
+      final id = masukkanGula();
+      final outboxAwal = db.pilih('SELECT 1 FROM outbox').length;
+      expect(() => katalog.aturAktif(id, cabang.id, aktif: false, oleh: kasir), throwsStateError);
+      expect(katalog.untukKasirBarcode('8990001', cabang.id), isNotNull);
+      expect(db.pilih('SELECT 1 FROM outbox').length, outboxAwal);
+    });
+
+    test('barang masuk dengan barcode yang sama mengaktifkan lagi barang nonaktif', () {
+      final id = masukkanGula();
+      katalog.aturAktif(id, cabang.id, aktif: false, oleh: spv);
+      final item = masuk.itemDariBarang(katalog.detail(id, cabang.id)!)
+        ..jumlah = 5
+        ..hpp = 16200
+        ..hargaJual = 17500;
+      masuk.kirim(
+          cabang: cabang,
+          oleh: spv,
+          draft: DraftBarangMasuk(supplierId: katalog.supplier().first.id, noFaktur: 'F-002', item: [item]));
+      expect(katalog.untukKasirBarcode('8990001', cabang.id), isNotNull);
+      expect(katalog.daftarNonaktif(cabang.id), isEmpty);
+      expect(katalog.stok(id, cabang.id), 55);
+    });
+
     test('barang masuk terkunci setelah dikirim', () {
       masukkanGula();
       expect(() => db.jalankan("UPDATE barang_masuk_item SET jumlah = 1"), throwsA(anything));

@@ -18,6 +18,7 @@ class _IsiProdukState extends State<IsiProduk> {
   final _kata = TextEditingController();
   List<DetailBarang> _daftar = [];
   bool _hanyaMenipis = false;
+  bool _nonaktif = false;
 
   @override
   void initState() {
@@ -27,7 +28,9 @@ class _IsiProdukState extends State<IsiProduk> {
 
   void _muat() {
     final app = context.app;
-    setState(() => _daftar = _hanyaMenipis ? app.katalog.stokMenipis(app.cabang.id) : app.katalog.daftarToko(app.cabang.id, kata: _kata.text));
+    setState(() => _daftar = _nonaktif
+        ? app.katalog.daftarNonaktif(app.cabang.id, kata: _kata.text)
+        : (_hanyaMenipis ? app.katalog.stokMenipis(app.cabang.id) : app.katalog.daftarToko(app.cabang.id, kata: _kata.text)));
   }
 
   Future<void> _opname(DetailBarang b) async {
@@ -64,12 +67,19 @@ class _IsiProdukState extends State<IsiProduk> {
           ]),
         ),
         actions: [
+          if (context.app.boleh(Izin.nonaktifkanBarang))
+            TextButton(
+              onPressed: () => Navigator.pop(d, 'nonaktif'),
+              style: TextButton.styleFrom(foregroundColor: Warna.merah),
+              child: const Text('Nonaktifkan barang'),
+            ),
           OutlinedButton(onPressed: () => Navigator.pop(d), child: const Text('Batal')),
           FilledButton(onPressed: () => Navigator.pop(d, 'ok'), child: const Text('Simpan')),
         ],
       ),
     );
     if (ok == null || !mounted) return;
+    if (ok == 'nonaktif') return _aturAktif(b, aktif: false);
     final app = context.app;
     try {
       final p = app.penggunaAktif!;
@@ -87,9 +97,41 @@ class _IsiProdukState extends State<IsiProduk> {
     }
   }
 
+  /// Menonaktifkan / mengaktifkan lagi barang. Tidak menghapus apa pun: stok, harga, dan riwayat tetap.
+  Future<void> _aturAktif(DetailBarang b, {required bool aktif}) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(aktif ? 'Aktifkan lagi barang ini?' : 'Nonaktifkan barang ini?', style: const TextStyle(fontWeight: FontWeight.w800)),
+        content: Text(
+          aktif
+              ? '${b.nama} akan muncul lagi di kasir dan pencarian.'
+              : '${b.nama} tidak akan muncul di kasir dan pencarian.\n'
+                  '${b.stok > 0 ? 'Stoknya masih ${b.stok} ${b.satuan} dan tetap tercatat. ' : ''}'
+                  'Riwayat penjualan dan stok tidak dihapus. Bisa diaktifkan lagi kapan saja.',
+          style: const TextStyle(fontSize: 17),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Batal')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(aktif ? 'Aktifkan' : 'Nonaktifkan')),
+        ],
+      ),
+    );
+    if (yakin != true || !mounted) return;
+    final app = context.app;
+    try {
+      app.katalog.aturAktif(b.id, app.cabang.id, aktif: aktif, oleh: app.penggunaAktif!);
+      tampilkanPesan(context, aktif ? '${b.nama} diaktifkan lagi.' : '${b.nama} dinonaktifkan.');
+      _muat();
+    } catch (e) {
+      tampilkanPesan(context, pesanGalat(e), galat: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bolehOpname = context.app.boleh(Izin.stokOpname);
+    final bolehNonaktif = context.app.boleh(Izin.nonaktifkanBarang);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
@@ -109,14 +151,29 @@ class _IsiProdukState extends State<IsiProduk> {
             padding: const EdgeInsets.all(10),
             onSelected: (v) {
               _hanyaMenipis = v;
+              if (v) _nonaktif = false;
               _muat();
             },
           ),
+          if (bolehNonaktif) ...[
+            const SizedBox(width: 10),
+            FilterChip(
+              key: const ValueKey('filter-nonaktif'),
+              label: const Text('Barang nonaktif', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              selected: _nonaktif,
+              padding: const EdgeInsets.all(10),
+              onSelected: (v) {
+                _nonaktif = v;
+                if (v) _hanyaMenipis = false;
+                _muat();
+              },
+            ),
+          ],
         ]),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Text('${_daftar.length} barang · Barang baru ditambahkan lewat Barang masuk.', style: const TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
+        child: Text(_nonaktif ? '${_daftar.length} barang nonaktif · Klik barang untuk mengaktifkannya lagi.' : '${_daftar.length} barang · Barang baru ditambahkan lewat Barang masuk.', style: const TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
       ),
       const SizedBox(height: 10),
       Expanded(
@@ -127,7 +184,7 @@ class _IsiProdukState extends State<IsiProduk> {
               kolom: const ['Barang', 'Kategori', 'Harga', 'Grosir', 'HPP', 'Stok'],
               lebar: const [6, 3, 3, 4, 3, 3],
               rataKanan: const {2, 4, 5},
-              onTap: bolehOpname ? (i) => _opname(_daftar[i]) : null,
+              onTap: _nonaktif ? (i) => _aturAktif(_daftar[i], aktif: true) : (bolehOpname ? (i) => _opname(_daftar[i]) : null),
               baris: [
                 for (final b in _daftar)
                   [
@@ -152,7 +209,7 @@ class _IsiProdukState extends State<IsiProduk> {
           if (bolehOpname)
             const Padding(
               padding: EdgeInsets.only(top: 10),
-              child: Text('Klik barang untuk stok opname atau mengatur stok minimum.', style: TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
+              child: Text('Klik barang untuk stok opname, mengatur stok minimum, atau menonaktifkannya.', style: TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
             ),
         ]),
       ),

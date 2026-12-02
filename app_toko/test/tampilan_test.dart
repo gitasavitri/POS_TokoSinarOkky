@@ -387,6 +387,38 @@ void main() {
     app.keluar();
   });
 
+  testWidgets('SPV: nonaktifkan barang dari Produk & stok → hilang dari daftar dan kasir; aktifkan lagi dari filter Barang nonaktif', (t) async {
+    final s = await t.runAsync(_siapkanToko);
+    final app = s!.app;
+    final barang = app.katalog.cariBarcode('8990001', app.cabang.id)!;
+    app.masuk(s.spv);
+    await _pasang(t, app);
+    await t.tap(find.text(MenuAdmin.produk.label).first);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text(barang.nama).first);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Nonaktifkan barang'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Nonaktifkan barang ini?'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Nonaktifkan')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(app.katalog.untukKasirBarcode('8990001', app.cabang.id), isNull);
+    expect(find.text(barang.nama), findsNothing);
+
+    await t.tap(find.byKey(const ValueKey('filter-nonaktif')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text(barang.nama), findsOneWidget);
+    await t.tap(find.text(barang.nama));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Aktifkan')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(app.katalog.untukKasirBarcode('8990001', app.cabang.id), isNotNull);
+    app.keluar();
+  });
+
   testWidgets('admin: Esc dari halaman dalam kembali ke menu ikon', (t) async {
     final s = await t.runAsync(_siapkanToko);
     s!.app.masuk(s.admin);

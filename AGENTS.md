@@ -72,6 +72,7 @@ Logika bisnis (hitung harga grosir, kembalian, HPP, validasi) ditaruh di `packag
 | Order barang ke toko utama / supplier | Ya | Ya | Ya |
 | Impor stok awal dari Excel | Tidak | Ya | Ya |
 | Nyalakan mode latihan (dari layar masuk, PIN) | Tidak | Ya | Ya |
+| Nonaktifkan / aktifkan lagi barang di toko (Produk & stok) | Tidak | Ya | Ya |
 
 "PIN SPV" artinya kasir tetap bisa melakukannya setelah SPV memasukkan PIN-nya di layar yang sama.
 Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
@@ -154,6 +155,13 @@ Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
 - `usulan_harga` tidak bisa dihapus dan hanya boleh di-UPDATE sekali: dari `menunggu` ke `disetujui`/`ditolak` (trigger). Keputusan tercatat di `log_aktivitas` (`usulan_harga`, `usulan_harga_disetujui`, `usulan_harga_ditolak`).
 - Pemberitahuan: tombol manual "Kirim ke WA" membuka WhatsApp dengan pesan terisi (`wa.me`, tanpa nomor, pengirim memilih penerima). **Tidak ada pengiriman otomatis** dan tidak memakai layanan berbayar.
 - Batas diketahui: kalau PC toko offline dan SPV memutuskan di toko sementara Admin pusat memutuskan hal berbeda, yang sampai ke server lebih dulu yang berlaku di server; tampilan PC toko yang kalah tidak diubah.
+
+**Nonaktifkan barang (Produk & stok)**
+- Tidak ada yang dihapus. Nonaktif = `barang_cabang.aktif = 0` untuk toko itu: barang hilang dari kasir, pencarian, dan daftar Produk & stok
+  (view `barang_toko`). Stok, harga, HPP, dan riwayat penjualan tetap. Hanya SPV/Admin; kasir tidak boleh.
+- Dalam satu transaksi: ubah `barang_cabang` + `outbox` + `log_aktivitas` (`nonaktifkan_barang` / `aktifkan_barang`). Ikut sinkron ke pusat.
+- Aktifkan lagi: filter "Barang nonaktif" di Produk & stok, atau lewat Barang masuk dengan barcode yang sama (otomatis aktif).
+- Barang yang sudah punya riwayat tidak pernah dihapus permanen.
 
 **Mode latihan**
 - File database terpisah `pos_toko_latihan.db` (salinan barang, harga, HPP, stok, akun, pengaturan printer; TANPA

@@ -152,6 +152,44 @@ class KatalogRepo {
       .whereType<DetailBarang>()
       .toList();
 
+  /// Barang yang dinonaktifkan di toko ini (tidak muncul di kasir, pencarian, dan daftar Produk & stok).
+  List<DetailBarang> daftarNonaktif(String cabangId, {String kata = ''}) {
+    final k = kata.trim();
+    final pola = '%${k.replaceAll('%', '').replaceAll('_', '')}%';
+    return _db
+        .pilih(
+          'SELECT b.id FROM barang_cabang bc JOIN barang b ON b.id = bc.barang_id'
+          ' WHERE bc.cabang_id = ? AND bc.aktif = 0 AND (b.nama LIKE ? OR b.barcode LIKE ?) ORDER BY b.nama',
+          [cabangId, pola, '$k%'],
+        )
+        .map((r) => detail(r['id'] as String, cabangId))
+        .whereType<DetailBarang>()
+        .toList();
+  }
+
+  /// Menonaktifkan ([aktif] = false) atau mengaktifkan lagi barang di toko ini. Hanya SPV/Admin.
+  /// Tidak ada yang dihapus: stok, harga, dan riwayat penjualan tetap. Barang masuk dengan barcode yang sama
+  /// juga mengaktifkannya lagi.
+  void aturAktif(String barangId, String cabangId, {required bool aktif, required Pengguna oleh}) {
+    if (!bolehMenyetujui(oleh.peran)) throw StateError('Hanya SPV atau Admin');
+    _db.transaksi(() {
+      final ada = _db.satu('SELECT aktif FROM barang_cabang WHERE barang_id = ? AND cabang_id = ?', [barangId, cabangId]);
+      if (ada == null) throw StateError('Barang ini tidak ada di daftar toko');
+      if ((ada['aktif'] == 1) == aktif) return;
+      _db.jalankan('UPDATE barang_cabang SET aktif = ?, updated_at = ? WHERE barang_id = ? AND cabang_id = ?',
+          [aktif ? 1 : 0, _db.sekarangIso(), barangId, cabangId]);
+      _db.outbox('barang_cabang', '$cabangId|$barangId',
+          isi: Map<String, Object?>.from(_db.satu(
+              'SELECT * FROM barang_cabang WHERE barang_id = ? AND cabang_id = ?', [barangId, cabangId])!));
+      _db.log(
+        cabangId: cabangId,
+        penggunaId: oleh.id,
+        aksi: aktif ? 'aktifkan_barang' : 'nonaktifkan_barang',
+        detail: {'barang_id': barangId, 'stok': stok(barangId, cabangId)},
+      );
+    });
+  }
+
   void aturStokMinimum(String barangId, String cabangId, int minimum, {required String olehId}) => _db.transaksi(() {
         _db.jalankan('UPDATE barang_cabang SET stok_minimum = ?, updated_at = ? WHERE barang_id = ? AND cabang_id = ?',
             [minimum < 0 ? 0 : minimum, _db.sekarangIso(), barangId, cabangId]);
