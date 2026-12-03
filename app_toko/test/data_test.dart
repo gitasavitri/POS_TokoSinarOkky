@@ -439,6 +439,8 @@ void main() {
       expect(r.nonTunai, 170000);
       // laba: 2×(17.500−16.200) + 10×(17.000−16.200) − 1×(17.500−16.200)
       expect(r.labaKotor, 2600 + 8000 - 1300);
+      // modal terjual: (2 + 10 − 1 retur) × HPP 16.200; penjualan bersih − modal = laba
+      expect(r.modalTerjual, 11 * 16200);
       expect(lap.daftarTransaksi(cabang.id, dari, sampai).first.metode, MetodeBayar.kartu);
       expect(lap.daftarTransaksi(cabang.id, dari, sampai).last.status, 'Retur');
       expect(lap.terlaris(cabang.id, dari, sampai).single.qty, 12);

@@ -12,6 +12,7 @@ class Ringkasan {
     required this.tunai,
     required this.nonTunai,
     required this.labaKotor,
+    this.modalTerjual = 0,
     required this.jumlahBatal,
     required this.totalRetur,
   });
@@ -22,6 +23,10 @@ class Ringkasan {
   final int tunai;
   final int nonTunai;
   final int labaKotor;
+
+  /// Modal (HPP saat dijual × jumlah) barang yang terjual pada periode itu, dikurangi barang retur.
+  /// Transaksi batal tidak dihitung.
+  final int modalTerjual;
   final int jumlahBatal;
   final int totalRetur;
 
@@ -55,13 +60,16 @@ class LaporanRepo {
       [cabangId, a, b],
     )!;
     final laba = _db.satu(
-      'SELECT IFNULL(SUM((i.harga_satuan - i.hpp_satuan) * i.qty), 0) AS laba'
+      'SELECT IFNULL(SUM((i.harga_satuan - i.hpp_satuan) * i.qty), 0) AS laba,'
+      ' IFNULL(SUM(i.hpp_satuan * i.qty), 0) AS modal'
       ' FROM transaksi_item i JOIN transaksi t ON t.id = i.transaksi_id LEFT JOIN pembatalan x ON x.transaksi_id = t.id'
       ' WHERE t.cabang_id = ? AND t.created_at >= ? AND t.created_at < ? AND x.transaksi_id IS NULL',
       [cabangId, a, b],
-    )!['laba']! as int;
+    )!;
     final retur = _db.satu(
       'SELECT IFNULL(SUM(r.total_kembali), 0) AS n,'
+      ' IFNULL(SUM((SELECT SUM(i.hpp_satuan * ri.qty) FROM retur_item ri'
+      '   JOIN transaksi_item i ON i.id = ri.transaksi_item_id WHERE ri.retur_id = r.id)), 0) AS modal,'
       ' IFNULL(SUM((SELECT SUM((i.harga_satuan - i.hpp_satuan) * ri.qty) FROM retur_item ri'
       '   JOIN transaksi_item i ON i.id = ri.transaksi_item_id WHERE ri.retur_id = r.id)), 0) AS laba'
       ' FROM retur r JOIN transaksi t ON t.id = r.transaksi_id'
@@ -79,7 +87,8 @@ class LaporanRepo {
       jumlahTransaksi: r['n']! as int,
       tunai: tunai,
       nonTunai: total - (r['potongan']! as int) - tunai,
-      labaKotor: laba - (retur['laba']! as int),
+      labaKotor: (laba['laba']! as int) - (retur['laba']! as int),
+      modalTerjual: (laba['modal']! as int) - (retur['modal']! as int),
       jumlahBatal: batal,
       totalRetur: totalRetur,
     );

@@ -116,6 +116,14 @@ class _IsiLaporanState extends State<IsiLaporan> {
             KartuAngka(label: 'Jumlah transaksi', nilai: '${_r.jumlahTransaksi}', catatan: 'rata-rata ${formatRupiah(_r.rataRataStruk)}', aksen: Warna.utama, ikon: Icons.receipt_long),
             KartuAngka(label: 'Tunai', nilai: formatRupiah(_r.tunai), aksen: Warna.toska, ikon: Icons.money),
             KartuAngka(label: 'Non-tunai', nilai: formatRupiah(_r.nonTunai), aksen: Warna.coklat, ikon: Icons.credit_card),
+            KartuAngka(
+              key: const ValueKey('kartu-modal-terjual'),
+              label: 'Modal barang terjual',
+              nilai: formatRupiah(_r.modalTerjual),
+              catatan: 'HPP × jumlah terjual, setelah retur',
+              aksen: Warna.coklat,
+              ikon: Icons.inventory_2,
+            ),
             KartuAngka(label: 'Laba kotor', nilai: formatRupiah(_r.labaKotor), catatan: 'harga jual − HPP', aksen: Warna.ungu, ikon: Icons.trending_up),
             KartuAngka(
               label: 'Batal / retur',
