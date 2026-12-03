@@ -152,6 +152,19 @@ class KatalogRepo {
       .whereType<DetailBarang>()
       .toList();
 
+  /// Nilai seluruh stok toko ini (stok × HPP). Barang nonaktif yang masih berstok ikut dihitung,
+  /// karena uangnya masih tertanam di barang itu.
+  NilaiStok nilaiStok(String cabangId) => hitungNilaiStok(
+        _db
+            .pilih(
+              'SELECT s.stok AS stok, h.hpp AS hpp FROM stok_sekarang s'
+              ' LEFT JOIN hpp_terkini h ON h.cabang_id = s.cabang_id AND h.barang_id = s.barang_id'
+              ' WHERE s.cabang_id = ? AND s.stok > 0',
+              [cabangId],
+            )
+            .map((r) => (stok: r['stok']! as int, hpp: r['hpp'] as int?)),
+      );
+
   /// Barang yang dinonaktifkan di toko ini (tidak muncul di kasir, pencarian, dan daftar Produk & stok).
   List<DetailBarang> daftarNonaktif(String cabangId, {String kata = ''}) {
     final k = kata.trim();

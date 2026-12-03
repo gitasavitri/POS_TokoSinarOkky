@@ -206,6 +206,18 @@ void main() {
       expect(db.pilih("SELECT 1 FROM log_aktivitas WHERE aksi = 'aktifkan_barang'"), hasLength(1));
     });
 
+    test('nilai stok toko: stok × HPP, barang nonaktif yang masih berstok tetap dihitung', () {
+      expect(katalog.nilaiStok(cabang.id).nilai, 0);
+      final id = masukkanGula();
+      final d = katalog.detail(id, cabang.id)!;
+      final awal = katalog.nilaiStok(cabang.id);
+      expect(awal.nilai, d.stok * d.hpp!);
+      expect(awal.jenisBerstok, 1);
+      expect(awal.tanpaHpp, 0);
+      katalog.aturAktif(id, cabang.id, aktif: false, oleh: spv);
+      expect(katalog.nilaiStok(cabang.id).nilai, awal.nilai, reason: 'uangnya masih tertanam di stok');
+    });
+
     test('nonaktifkan barang: kasir ditolak, tidak ada yang berubah', () {
       final id = masukkanGula();
       final outboxAwal = db.pilih('SELECT 1 FROM outbox').length;

@@ -396,6 +396,9 @@ void main() {
     await t.tap(find.text(MenuAdmin.produk.label).first);
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
+    final nilai = app.katalog.nilaiStok(app.cabang.id).nilai;
+    expect(nilai, greaterThan(0));
+    expect(t.widget<Text>(find.byKey(const ValueKey('nilai-stok-angka'))).data, formatRupiah(nilai));
     await t.tap(find.text(barang.nama).first);
     await t.pump(const Duration(milliseconds: 400));
     await t.tap(find.text('Nonaktifkan barang'));

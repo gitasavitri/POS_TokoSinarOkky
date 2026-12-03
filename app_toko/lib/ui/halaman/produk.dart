@@ -19,6 +19,7 @@ class _IsiProdukState extends State<IsiProduk> {
   List<DetailBarang> _daftar = [];
   bool _hanyaMenipis = false;
   bool _nonaktif = false;
+  NilaiStok? _nilai;
 
   @override
   void initState() {
@@ -28,6 +29,7 @@ class _IsiProdukState extends State<IsiProduk> {
 
   void _muat() {
     final app = context.app;
+    _nilai = app.boleh(Izin.lihatHpp) ? app.katalog.nilaiStok(app.cabang.id) : null;
     setState(() => _daftar = _nonaktif
         ? app.katalog.daftarNonaktif(app.cabang.id, kata: _kata.text)
         : (_hanyaMenipis ? app.katalog.stokMenipis(app.cabang.id) : app.katalog.daftarToko(app.cabang.id, kata: _kata.text)));
@@ -175,6 +177,32 @@ class _IsiProdukState extends State<IsiProduk> {
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Text(_nonaktif ? '${_daftar.length} barang nonaktif · Klik barang untuk mengaktifkannya lagi.' : '${_daftar.length} barang · Barang baru ditambahkan lewat Barang masuk.', style: const TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
       ),
+      if (_nilai != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+          child: Container(
+            key: const ValueKey('nilai-stok'),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Warna.garis, width: 2)),
+            child: Row(children: [
+              const Icon(Icons.account_balance_wallet_outlined, color: Warna.utamaGelap),
+              const SizedBox(width: 12),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Nilai stok (modal)', style: TextStyle(fontSize: 15.5, color: Warna.teksPudar)),
+                Text(formatRupiah(_nilai!.nilai),
+                    key: const ValueKey('nilai-stok-angka'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Warna.utamaGelap)),
+              ]),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Text(
+                  '${formatAngka(_nilai!.jenisBerstok)} jenis barang berstok · stok × HPP rata-rata'
+                  '${_nilai!.tanpaHpp > 0 ? '\n${_nilai!.tanpaHpp} barang belum punya HPP, tidak ikut dihitung' : ''}',
+                  style: const TextStyle(fontSize: 15.5, color: Warna.teksPudar),
+                ),
+              ),
+            ]),
+          ),
+        ),
       const SizedBox(height: 10),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(24, 0, 24, 24), children: [
