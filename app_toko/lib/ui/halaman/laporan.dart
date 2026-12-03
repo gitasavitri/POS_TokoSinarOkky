@@ -23,6 +23,7 @@ class _IsiLaporanState extends State<IsiLaporan> {
   MetodeBayar? _metode;
   String? _kasirId;
   late Ringkasan _r;
+  NilaiStok? _nilaiStok;
   late List<BarisTransaksi> _daftar;
   late Map<DateTime, int> _perHari;
   late List<Pengguna> _kasir;
@@ -39,6 +40,7 @@ class _IsiLaporanState extends State<IsiLaporan> {
     final (dari, sampai) = _periode.rentang(DateTime.now());
     final c = app.cabang.id;
     setState(() {
+      _nilaiStok = app.boleh(Izin.lihatHpp) ? app.katalog.nilaiStok(c) : null;
       _r = app.laporan.ringkasan(c, dari, sampai);
       _daftar = app.laporan.daftarTransaksi(c, dari, sampai, kasirId: _kasirId, metode: _metode, batas: 2000);
       _perHari = _periode == Periode.tahunIni ? {} : app.laporan.penjualanPerHari(c, dari, sampai);
@@ -123,6 +125,16 @@ class _IsiLaporanState extends State<IsiLaporan> {
               aksen: Warna.merahIkon,
               ikon: Icons.assignment_return,
             ),
+            if (_nilaiStok != null)
+              KartuAngka(
+                key: const ValueKey('kartu-nilai-stok'),
+                label: 'Nilai stok (modal)',
+                nilai: formatRupiah(_nilaiStok!.nilai),
+                catatan: 'stok saat ini × HPP · ${formatAngka(_nilaiStok!.jenisBerstok)} jenis barang'
+                    '${_nilaiStok!.tanpaHpp > 0 ? ' · ${_nilaiStok!.tanpaHpp} belum ada HPP' : ''}',
+                aksen: Warna.coklat,
+                ikon: Icons.inventory_2,
+              ),
           ];
           final lebar = (c.maxWidth - 14 * 2) / 3;
           return Wrap(spacing: 14, runSpacing: 14, children: [for (final k in kartu) SizedBox(width: lebar, child: k)]);

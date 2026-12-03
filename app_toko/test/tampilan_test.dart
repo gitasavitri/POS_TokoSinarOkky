@@ -422,6 +422,24 @@ void main() {
     app.keluar();
   });
 
+  testWidgets('Laporan penjualan: kartu Nilai stok (modal) untuk Admin', (t) async {
+    final s = await t.runAsync(_siapkanToko);
+    final app = s!.app;
+    app.masuk(s.admin);
+    await _pasang(t, app);
+    await t.ensureVisible(find.text(MenuAdmin.laporan.label).first);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text(MenuAdmin.laporan.label).first);
+    await _tunggu(t);
+    await t.pump(const Duration(milliseconds: 600));
+    final nilai = app.katalog.nilaiStok(app.cabang.id).nilai;
+    expect(nilai, greaterThan(0));
+    expect(find.byKey(const ValueKey('kartu-nilai-stok')), findsOneWidget);
+    expect(find.text(formatRupiah(nilai)), findsOneWidget);
+    if (_gambar) await expectLater(find.byKey(const ValueKey('layar')), matchesGoldenFile('gambar/pratinjau-laporan2.png'));
+    app.keluar();
+  });
+
   testWidgets('admin: Esc dari halaman dalam kembali ke menu ikon', (t) async {
     final s = await t.runAsync(_siapkanToko);
     s!.app.masuk(s.admin);
