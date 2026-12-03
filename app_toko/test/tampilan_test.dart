@@ -435,6 +435,7 @@ void main() {
     final nilai = app.katalog.nilaiStok(app.cabang.id).nilai;
     expect(nilai, greaterThan(0));
     expect(find.byKey(const ValueKey('kartu-nilai-stok')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kartu-modal-terjual')), findsOneWidget);
     expect(find.text(formatRupiah(nilai)), findsOneWidget);
     if (_gambar) await expectLater(find.byKey(const ValueKey('layar')), matchesGoldenFile('gambar/pratinjau-laporan2.png'));
     app.keluar();

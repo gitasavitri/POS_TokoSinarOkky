@@ -121,8 +121,8 @@ class _IsiLaporanState extends State<IsiLaporan> {
               label: 'Modal barang terjual',
               nilai: formatRupiah(_r.modalTerjual),
               catatan: 'HPP × jumlah terjual, setelah retur',
-              aksen: Warna.coklat,
-              ikon: Icons.inventory_2,
+              aksen: Warna.utamaTerang,
+              ikon: Icons.shopping_cart_checkout,
             ),
             KartuAngka(label: 'Laba kotor', nilai: formatRupiah(_r.labaKotor), catatan: 'harga jual − HPP', aksen: Warna.ungu, ikon: Icons.trending_up),
             KartuAngka(
