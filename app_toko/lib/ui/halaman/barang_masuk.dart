@@ -268,6 +268,13 @@ class _IsiBarangMasukState extends State<IsiBarangMasuk> {
                     const Expanded(child: Text('Daftar barang', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
                     Text('${nyata.length} barang', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Warna.teks2)),
                   ]),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    const Expanded(child: Text('Total modal nota', style: TextStyle(fontSize: 16, color: Warna.teks2))),
+                    Text(formatRupiah(totalModal([for (final x in nyata) (jumlah: x.jumlah, hpp: x.hpp)])),
+                        key: const ValueKey('total-modal-draft'),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Warna.utamaGelap)),
+                  ]),
                   const SizedBox(height: 10),
                   Row(children: [
                     Expanded(child: OutlinedButton(onPressed: _cariBarangLama, child: const Text('Cari barang lama'))),
@@ -312,7 +319,13 @@ class _IsiBarangMasukState extends State<IsiBarangMasuk> {
                                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Warna.utamaGelap)),
                               ]),
                               const SizedBox(height: 6),
-                              Lencana.status(it.status),
+                              Row(children: [
+                                Lencana.status(it.status),
+                                const Spacer(),
+                                if (it.jumlah > 0 && it.hpp > 0)
+                                  Text('modal ${formatRupiah(modalBaris(jumlah: it.jumlah, hpp: it.hpp))}',
+                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Warna.teks2)),
+                              ]),
                             ]),
                           ),
                         );
@@ -944,7 +957,8 @@ class _KonfirmasiState extends State<_Konfirmasi> {
               _Nilai('Supplier', widget.supplier),
               _Nilai('No. faktur', d.noFaktur),
               _Nilai('Dicatat oleh', context.app.penggunaAktif!.nama),
-              _Nilai('Total satuan masuk', formatAngka(total), sorot: true),
+              _Nilai('Total satuan masuk', formatAngka(total)),
+              _Nilai('Total nota (modal)', formatRupiah(totalModal([for (final x in d.item) (jumlah: x.jumlah, hpp: x.hpp)])), sorot: true),
             ]),
           ),
           const SizedBox(height: 16),

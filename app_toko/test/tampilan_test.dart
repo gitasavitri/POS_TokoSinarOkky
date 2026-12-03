@@ -911,6 +911,7 @@ void main() {
     await enter(); // lengkap → barang berikutnya
     await _tunggu(t);
     expect(find.text('1 barang'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('total-modal-draft'))).data, 'Rp 5.000', reason: '5 pcs × HPP Rp 1.000');
     expect(fokus('kolom-barcode'), isTrue, reason: 'form kosong, kursor kembali ke Barcode');
     expect(t.widget<TextField>(find.byKey(const ValueKey('kolom-barcode'))).controller!.text, '');
 
