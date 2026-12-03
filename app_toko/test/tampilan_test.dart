@@ -319,7 +319,7 @@ void main() {
     s.app.keluar();
   });
 
-  testWidgets('kasir: tutup shift hitung buta', (t) async {
+  testWidgets('kasir: tutup shift menampilkan uang tunai seharusnya', (t) async {
     final s = await t.runAsync(_siapkanToko);
     s!.app.masuk(s.kasir);
     await _pasang(t, s.app);
@@ -327,12 +327,14 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byType(DialogTutupShift), findsOneWidget);
-    // Uang seharusnya: modal 200.000 + tunai 212.000 = 412.000. Tidak boleh tampil sebelum dihitung.
+    // Uang seharusnya: modal 200.000 + tunai 212.000 = 412.000. Ditampilkan sejak awal (3 Des 2026).
     final kasSistem = s.app.penjualan.ringkasanShift(s.app.shiftAktif!.id).kasSistem;
     expect(kasSistem, 412000);
     final seharusnya = formatRupiah(kasSistem);
-    expect(find.textContaining(seharusnya), findsNothing, reason: 'hitung buta');
-    expect(find.textContaining('seharusnya'), findsNothing);
+    expect(find.text('Uang tunai seharusnya'), findsOneWidget);
+    expect(find.text(seharusnya), findsOneWidget);
+    expect(find.text(formatRupiah(200000)), findsOneWidget, reason: 'rincian: modal awal');
+    expect(find.text(formatRupiah(212000)), findsOneWidget, reason: 'rincian: penjualan tunai');
     await _foto(t, '15-kasir-tutup-shift-hitung');
 
     Future<void> hitung(String uang) async {
@@ -637,7 +639,6 @@ void main() {
     await t.tap(find.byKey(const ValueKey('belum-dihitung')));
     await _tunggu(t);
     expect(find.textContaining('Sisakan uang modal Rp 200.000'), findsOneWidget);
-    expect(find.textContaining(formatRupiah(412000)), findsNothing, reason: 'hitung buta');
     await _foto(t, '37-kasir-belum-dihitung');
     await t.tap(find.byKey(const ValueKey('konfirmasi-belum-dihitung')));
     await _tunggu(t);

@@ -72,8 +72,8 @@ class _DialogBukaShiftState extends State<_DialogBukaShift> {
       );
 }
 
-/// Tutup shift dengan hitung buta: kasir mengetik uang yang dihitung tanpa tahu "uang tunai seharusnya".
-/// Selisih baru tampil setelah hitungan disimpan. Kasir boleh hitung ulang [maksHitungUlangKasir] kali,
+/// Tutup shift: layar menampilkan rincian dan "uang tunai seharusnya" sejak awal, kasir mengetik uang yang dihitung.
+/// Selisih tampil setelah hitungan disimpan. Kasir boleh hitung ulang [maksHitungUlangKasir] kali,
 /// sesudahnya perlu PIN SPV. Semua hitungan tercatat.
 Future<bool?> tutupShiftDialog(BuildContext context) =>
     showDialog<bool>(context: context, barrierDismissible: false, builder: (_) => const DialogTutupShift());
@@ -346,9 +346,16 @@ class _DialogTutupShiftState extends State<DialogTutupShift> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Dibuka ${formatLayar(_r.shift.dibukaPada)}', style: const TextStyle(fontSize: 16, color: Warna.teksPudar)),
           const SizedBox(height: 8),
-          // Hitung buta: kasir hanya melihat jumlah transaksi dan total penjualan, bukan uang tunai seharusnya.
+          // Uang tunai seharusnya selalu ditampilkan (diubah 3 Des 2026 atas permintaan pemilik; dulu hitung buta).
           _baris('Jumlah transaksi', '${_r.jumlahTransaksi}'),
           _baris('Total penjualan', formatRupiah(_r.penjualan)),
+          const Divider(height: 22),
+          _baris('Modal awal', formatRupiah(_r.shift.modalAwal), warna: Warna.teksPudar),
+          _baris('Penjualan tunai', formatRupiah(_r.penjualanTunai), warna: Warna.teksPudar),
+          if (_r.returTunai > 0) _baris('Retur tunai', '− ${formatRupiah(_r.returTunai)}', warna: Warna.teksPudar),
+          if (_r.kasMasuk > 0) _baris('Kas masuk', formatRupiah(_r.kasMasuk), warna: Warna.teksPudar),
+          if (_r.kasKeluar > 0) _baris('Kas keluar', '− ${formatRupiah(_r.kasKeluar)}', warna: Warna.teksPudar),
+          _baris('Uang tunai seharusnya', formatRupiah(_r.kasSistem), tebal: true),
           const Divider(height: 22),
           ...isi,
           if (_galat != null) ...[const SizedBox(height: 12), KotakPesan(_galat!, jenis: JenisPesan.galat)],
