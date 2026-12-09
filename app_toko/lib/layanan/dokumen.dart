@@ -153,6 +153,80 @@ Future<Uint8List> pdfSuratPesanan(OrderTersimpan o, KepalaDokumen k, {HurufPdf? 
   return doc.save();
 }
 
+// ==================================================================== label harga rak (PDF)
+
+/// Tulisan di PDF label yang dibuat di mode latihan.
+const teksLabelLatihan = 'LATIHAN - BUKAN LABEL ASLI';
+
+/// PDF label harga rak ukuran A4: 3 kolom × 8 baris (24 label per halaman), nama dan harga saja, huruf besar.
+/// Tiap label berbingkai garis tipis sebagai tanda tempat menggunting. Harga memakai huruf sebesar mungkin
+/// yang masih muat di label.
+Future<Uint8List> pdfLabelHarga(List<LabelHarga> daftar, {HurufPdf? huruf, bool latihan = false, String namaToko = ''}) async {
+  final tema = huruf == null ? pw.ThemeData.base() : pw.ThemeData.withFont(base: huruf.biasa, bold: huruf.tebal);
+  final doc = pw.Document(title: 'Label harga rak', author: namaToko, creator: 'POS Toko', theme: tema);
+  const kolom = 3;
+  const barisPerHalaman = 8;
+  const garis = PdfColor.fromInt(0xFF8A94A3);
+  const margin = 28.0;
+  final lebarLabel = (PdfPageFormat.a4.width - 2 * margin) / kolom;
+  final tinggiLabel = (PdfPageFormat.a4.height - 2 * margin - (latihan ? 22 : 0)) / barisPerHalaman;
+
+  pw.Widget satu(LabelHarga l) => pw.Container(
+        width: lebarLabel,
+        height: tinggiLabel,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: garis, width: 0.5)),
+        child: pw.Column(mainAxisAlignment: pw.MainAxisAlignment.center, children: [
+          pw.Expanded(
+            flex: 5,
+            child: pw.Center(
+              child: pw.Text(
+                teksAman(l.nama),
+                textAlign: pw.TextAlign.center,
+                maxLines: 2,
+                // Nama pendek memakai huruf lebih besar; nama panjang mengecil supaya tetap muat 2 baris.
+                style: pw.TextStyle(fontSize: l.nama.length <= 16 ? 16 : (l.nama.length <= 26 ? 13 : 12), fontWeight: pw.FontWeight.bold, lineSpacing: 1),
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 6,
+            child: pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              child: pw.Text(formatRupiah(l.harga), style: pw.TextStyle(fontSize: 34, fontWeight: pw.FontWeight.bold)),
+            ),
+          ),
+        ]),
+      );
+
+  final perHalaman = kolom * barisPerHalaman;
+  for (var mulai = 0; mulai < daftar.length || mulai == 0; mulai += perHalaman) {
+    final potongan = daftar.skip(mulai).take(perHalaman).toList();
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(margin),
+      build: (c) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        if (latihan)
+          pw.Container(
+            width: double.infinity,
+            height: 22,
+            color: const PdfColor.fromInt(0xFFC2410C),
+            child: pw.Center(child: pw.Text(teksLabelLatihan, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: PdfColors.white))),
+          ),
+        for (var r = 0; r < barisPerHalaman; r++)
+          pw.Row(children: [
+            for (var k = 0; k < kolom; k++)
+              (r * kolom + k) < potongan.length
+                  ? satu(potongan[r * kolom + k])
+                  : pw.SizedBox(width: lebarLabel, height: tinggiLabel),
+          ]),
+      ]),
+    ));
+    if (daftar.isEmpty) break;
+  }
+  return doc.save();
+}
+
 // ==================================================================== Excel
 
 final _gayaJudul = CellStyle(bold: true, fontSize: 14);

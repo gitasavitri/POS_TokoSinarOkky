@@ -15,6 +15,7 @@ import 'package:app_toko/layanan/aplikasi.dart';
 import 'package:app_toko/layanan/mode_latihan.dart';
 import 'package:app_toko/layanan/printer.dart';
 import 'package:app_toko/ui/akar.dart';
+import 'package:app_toko/ui/halaman/cetak_label.dart';
 import 'package:app_toko/ui/halaman/impor_stok.dart';
 import 'package:app_toko/ui/halaman/kasir.dart';
 import 'package:app_toko/ui/halaman/order.dart';
@@ -421,6 +422,95 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(app.katalog.untukKasirBarcode('8990001', app.cabang.id), isNotNull);
+    app.keluar();
+  });
+
+  testWidgets('SPV: Cetak label harga rak — pilih barang, pilih semua, filter kategori, cetak ke printer dan simpan PDF', (t) async {
+    final s = await t.runAsync(_siapkanToko);
+    final app = s!.app;
+    final printer = app.printer as PrinterUji;
+    final disimpan = <String, Uint8List>{};
+    simpanDokumenLabel = (nama, isi) async {
+      disimpan[nama] = isi;
+      return '/uji/$nama';
+    };
+    addTearDown(() => simpanDokumenLabel = simpanDiFolderLabel);
+    app.masuk(s.spv);
+    await _pasang(t, app);
+    await t.tap(find.text(MenuAdmin.produk.label).first);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const ValueKey('tombol-cetak-label')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(DialogCetakLabel), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('jumlah-label'))).data, '0 dipilih');
+    expect(t.widget<FilledButton>(find.byKey(const ValueKey('cetak-label-printer'))).onPressed, isNull, reason: 'belum ada yang dipilih');
+
+    // pilih satu barang
+    final gula = app.katalog.cariBarcode('8990001', app.cabang.id)!;
+    await t.tap(find.byKey(ValueKey('label-${gula.id}')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('jumlah-label'))).data, '1 dipilih');
+
+    // pilih semua yang tampil = 3 barang contoh
+    await t.tap(find.byKey(const ValueKey('pilih-semua-label')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('jumlah-label'))).data, '3 dipilih');
+    // kosongkan lagi, lalu cari "sabun" dan pilih semua yang tampil → hanya 1
+    await t.tap(find.text('Kosongkan pilihan'));
+    await t.pump();
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('cari-label')), matching: find.byType(EditableText)), 'sabun');
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('pilih-semua-label')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('jumlah-label'))).data, '1 dipilih');
+    expect(find.descendant(of: find.byType(DialogCetakLabel), matching: find.text('Gula Pasir 1 kg')), findsNothing, reason: 'tersaring');
+    await t.pump(const Duration(milliseconds: 500));
+    await _foto(t, '50-spv-cetak-label');
+
+    // kembali ke 3 barang untuk dicetak
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('cari-label')), matching: find.byType(EditableText)), '');
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('pilih-semua-label')));
+    await t.pump();
+    expect(t.widget<Text>(find.byKey(const ValueKey('jumlah-label'))).data, '3 dipilih');
+
+    final sebelum = printer.riwayat.length;
+    await t.tap(find.byKey(const ValueKey('cetak-label-printer')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(printer.riwayat.length, sebelum + 1);
+    final teks = String.fromCharCodes(printer.riwayat.last.where((b) => b >= 32 && b < 127));
+    expect(teks, contains('Gula Pasir 1 kg'));
+    expect(teks, contains('Rp 17.500'));
+    expect(teks, contains('Rp 36.000'));
+    expect(teks, contains('Rp 4.000'));
+    expect(teks, isNot(contains('Rp 16.200')), reason: 'HPP tidak boleh ikut tercetak');
+    expect(teks, isNot(contains('Rp 17.000')), reason: 'harga grosir tidak ikut tercetak');
+    expect(teks, isNot(contains('Berlaku')));
+    // tiap label: ukuran huruf 3x3 (GS ! 0x22) dan dimajukan lalu dipotong (printer uji memotong kalau diatur)
+    final isi = printer.riwayat.last.toList();
+    var ukuran3 = 0;
+    for (var i = 0; i + 2 < isi.length; i++) {
+      if (isi[i] == 0x1D && isi[i + 1] == 0x21 && isi[i + 2] == 0x22) ukuran3++;
+    }
+    expect(ukuran3, 3, reason: 'satu harga besar per label');
+
+    // simpan PDF
+    await t.tap(find.byKey(const ValueKey('cetak-label-pdf')));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(disimpan.length, 1);
+    final nama = disimpan.keys.single;
+    expect(nama, startsWith('Label-harga-'));
+    expect(nama, endsWith('.pdf'));
+    expect(String.fromCharCodes(disimpan[nama]!.take(5)), '%PDF-');
+    expect(find.textContaining('3 label tersimpan'), findsOneWidget);
+    await t.tap(find.text('Selesai'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Tutup'));
+    await t.pump(const Duration(milliseconds: 400));
     app.keluar();
   });
 

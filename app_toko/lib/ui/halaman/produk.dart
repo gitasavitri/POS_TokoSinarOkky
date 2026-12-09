@@ -6,6 +6,7 @@ import '../../data/model.dart';
 import '../../layanan/aplikasi.dart';
 import '../komponen/umum.dart';
 import '../tema.dart';
+import 'cetak_label.dart';
 
 /// Daftar barang toko ini: harga, HPP, stok, stok minimum, stok opname.
 class IsiProduk extends StatefulWidget {
@@ -134,6 +135,7 @@ class _IsiProdukState extends State<IsiProduk> {
   Widget build(BuildContext context) {
     final bolehOpname = context.app.boleh(Izin.stokOpname);
     final bolehNonaktif = context.app.boleh(Izin.nonaktifkanBarang);
+    final bolehLabel = context.app.boleh(Izin.cetakLabelHarga);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
@@ -169,6 +171,15 @@ class _IsiProdukState extends State<IsiProduk> {
                 if (v) _hanyaMenipis = false;
                 _muat();
               },
+            ),
+          ],
+          if (bolehLabel) ...[
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('tombol-cetak-label'),
+              onPressed: () => bukaCetakLabel(context),
+              icon: const Icon(Icons.sell_outlined),
+              label: const Text('Cetak label'),
             ),
           ],
         ]),

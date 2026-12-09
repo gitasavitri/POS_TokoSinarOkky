@@ -11,13 +11,17 @@ const lebarStruk = 32;
 enum Rata { kiri, tengah, kanan }
 
 /// Satu baris struk. [besar] = tinggi ganda (lebar tetap 32 karakter).
+/// [skalaLebar] dan [skalaTinggi] (1 sampai 8) memperbesar huruf; kalau salah satunya > 1, [besar] diabaikan.
+/// Huruf berlebar [skalaLebar] kali hanya memuat `32 ~/ skalaLebar` karakter per baris.
 class BarisStruk {
-  const BarisStruk(this.teks, {this.rata = Rata.kiri, this.tebal = false, this.besar = false});
+  const BarisStruk(this.teks, {this.rata = Rata.kiri, this.tebal = false, this.besar = false, this.skalaLebar = 1, this.skalaTinggi = 1});
 
   final String teks;
   final Rata rata;
   final bool tebal;
   final bool besar;
+  final int skalaLebar;
+  final int skalaTinggi;
 
   @override
   String toString() => teks;

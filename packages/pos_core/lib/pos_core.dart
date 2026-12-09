@@ -9,6 +9,7 @@ export 'src/keamanan.dart';
 export 'src/impor.dart';
 export 'src/keranjang.dart';
 export 'src/klien_server.dart';
+export 'src/label_harga.dart';
 export 'src/order.dart';
 export 'src/pembayaran.dart';
 export 'src/retur.dart';

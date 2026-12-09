@@ -25,6 +25,10 @@ class EscPos {
   /// Tinggi ganda saja (lebar tetap), supaya 32 karakter per baris tetap berlaku.
   EscPos besar(bool aktif) => _tulis([_gs, 0x21, aktif ? 0x01 : 0x00]);
 
+  /// Huruf diperbesar [lebar] kali lebar dan [tinggi] kali tinggi (masing-masing 1 sampai 8). GS ! n.
+  EscPos ukuran(int lebar, int tinggi) =>
+      _tulis([_gs, 0x21, ((lebar.clamp(1, 8) - 1) << 4) | (tinggi.clamp(1, 8) - 1)]);
+
   EscPos teks(String s) => _tulis(ascii.encode(teksAman(s)));
 
   EscPos baris([String s = '']) {
@@ -106,7 +110,13 @@ Uint8List cetakBaris(
 }) {
   final p = EscPos().mulai();
   for (final l in baris) {
-    p.rata(l.rata).tebal(l.tebal).besar(l.besar).baris(l.teks);
+    p.rata(l.rata).tebal(l.tebal);
+    if (l.skalaLebar > 1 || l.skalaTinggi > 1) {
+      p.ukuran(l.skalaLebar, l.skalaTinggi);
+    } else {
+      p.besar(l.besar);
+    }
+    p.baris(l.teks);
   }
   p.rata(Rata.kiri).tebal(false).besar(false);
   if (barcode != null && barcode.isNotEmpty) {

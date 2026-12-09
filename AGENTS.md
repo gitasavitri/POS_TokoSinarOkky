@@ -73,6 +73,7 @@ Logika bisnis (hitung harga grosir, kembalian, HPP, validasi) ditaruh di `packag
 | Impor stok awal dari Excel | Tidak | Ya | Ya |
 | Nyalakan mode latihan (dari layar masuk, PIN) | Tidak | Ya | Ya |
 | Nonaktifkan / aktifkan lagi barang di toko (Produk & stok) | Tidak | Ya | Ya |
+| Cetak label harga rak (Produk & stok) | Tidak | Ya | Ya |
 
 "PIN SPV" artinya kasir tetap bisa melakukannya setelah SPV memasukkan PIN-nya di layar yang sama.
 Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
@@ -162,6 +163,14 @@ Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
 - Dalam satu transaksi: ubah `barang_cabang` + `outbox` + `log_aktivitas` (`nonaktifkan_barang` / `aktifkan_barang`). Ikut sinkron ke pusat.
 - Aktifkan lagi: filter "Barang nonaktif" di Produk & stok, atau lewat Barang masuk dengan barcode yang sama (otomatis aktif).
 - Barang yang sudah punya riwayat tidak pernah dihapus permanen.
+
+**Label harga rak (Produk & stok → Cetak label)**
+- Hanya SPV/Admin. Pilih barang sendiri-sendiri, "Pilih semua yang tampil", atau saring per kategori. Hanya barang yang sudah punya harga.
+- Isi label: **nama barang dan harga jual eceran saja**. Tanpa harga grosir, HPP, stok, satuan, atau tanggal.
+- Ke printer struk: satu label per potongan (dimajukan lalu dipotong). Nama huruf 2× lebar (maks. 2 baris), harga huruf 3× lebar kalau muat
+  (sampai 10 karakter, mis. `Rp 100.000`), jutaan 2×. Lebih dari 50 label meminta konfirmasi.
+- Ke PDF (A4, 3 kolom × 8 baris) di `Documents\POS-Label`. Mode latihan: tiap label/halaman bertulisan LATIHAN.
+- Tidak mengubah data, jadi tidak menulis `outbox` atau `log_aktivitas`. Terpisah dari antrean "Label rak perlu dicetak ulang" di Ubah harga.
 
 **Mode latihan**
 - File database terpisah `pos_toko_latihan.db` (salinan barang, harga, HPP, stok, akun, pengaturan printer; TANPA

@@ -54,6 +54,9 @@ enum Izin {
 
   /// Menonaktifkan barang dari daftar jual toko (hilang dari kasir; riwayat tetap) atau mengaktifkannya lagi.
   nonaktifkanBarang,
+
+  /// Mencetak label harga rak (nama + harga) untuk barang pilihan, ke printer struk atau PDF.
+  cetakLabelHarga,
 }
 
 enum Akses {
@@ -98,6 +101,7 @@ Akses aksesUntuk(Peran peran, Izin izin) {
         case Izin.imporStokAwal:
         case Izin.nyalakanLatihan:
         case Izin.nonaktifkanBarang:
+        case Izin.cetakLabelHarga:
           return Akses.tidak;
       }
   }
