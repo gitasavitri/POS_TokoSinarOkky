@@ -206,7 +206,9 @@ class LaporanRepo {
           "SELECT COUNT(*) AS n FROM koreksi_barang_masuk k JOIN barang_masuk_item i ON i.id = k.barang_masuk_item_id"
           " JOIN barang_masuk bm ON bm.id = i.barang_masuk_id WHERE bm.cabang_id = ? AND k.status = 'menunggu'",
           [cabangId]),
-      usulanHarga: n("SELECT COUNT(*) AS n FROM usulan_harga WHERE cabang_id = ? AND status = 'menunggu'", [cabangId]),
+      // Usulan HPP dari kasir dihitung bersama usulan harga: sama-sama menunggu SPV/Admin di layar Persetujuan.
+      usulanHarga: n("SELECT COUNT(*) AS n FROM usulan_harga WHERE cabang_id = ? AND status = 'menunggu'", [cabangId]) +
+          n("SELECT COUNT(*) AS n FROM usulan_hpp WHERE cabang_id = ? AND status = 'menunggu'", [cabangId]),
       ubahHarga: n(
           "SELECT COUNT(*) AS n FROM harga_jual WHERE cabang_id = ? AND sumber = 'ubah_harga' AND created_at >= ? AND created_at < ?",
           [cabangId, a, b]),

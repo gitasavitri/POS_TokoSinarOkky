@@ -893,6 +893,139 @@ void main() {
       expect(log['disetujui_oleh'], spv.id);
     });
 
+    test('ubah HPP oleh SPV: langsung berlaku, stok tetap, riwayat HPP bertambah, tanpa alasan', () {
+      final id = masukkanGula();
+      jam.maju();
+      final stokSebelum = katalog.detail(id, cabang.id)!.stok;
+      final hasil = HargaRepo(db).ubahHpp(cabang: cabang, barangId: id, hppBaru: 16800, oleh: spv);
+      expect(hasil, isNull);
+      final d = katalog.detail(id, cabang.id)!;
+      expect(d.hpp, 16800);
+      expect(d.stok, stokSebelum, reason: 'stok tidak berubah');
+      expect(d.harga!.eceran, 17500, reason: 'harga jual tidak berubah');
+      expect(db.satu('SELECT COUNT(*) AS n FROM hpp_barang')!['n'], 2, reason: 'riwayat: HPP awal + HPP baru');
+      expect(db.satu('SELECT ref_id FROM hpp_barang WHERE hpp = 16800')!['ref_id'], isNull);
+      expect(db.satu("SELECT COUNT(*) AS n FROM outbox WHERE tabel = 'hpp_barang'")!['n'], 2);
+      final log = db.satu("SELECT * FROM log_aktivitas WHERE aksi = 'ubah_hpp'")!;
+      expect(log['pengguna_id'], spv.id);
+      final detail = jsonDecode(log['detail'] as String) as Map<String, Object?>;
+      expect(detail['hpp_lama'], 16200);
+      expect(detail['hpp_baru'], 16800);
+    });
+
+    test('ubah HPP: HPP minus atau sama dengan sekarang ditolak, riwayat tidak bertambah', () {
+      final id = masukkanGula();
+      final repo = HargaRepo(db);
+      expect(() => repo.ubahHpp(cabang: cabang, barangId: id, hppBaru: -5, oleh: admin), throwsArgumentError);
+      expect(() => repo.ubahHpp(cabang: cabang, barangId: id, hppBaru: 16200, oleh: admin), throwsArgumentError);
+      expect(db.satu('SELECT COUNT(*) AS n FROM hpp_barang')!['n'], 1);
+    });
+
+    test('laba penjualan lama tidak ikut berubah setelah HPP diubah; penjualan berikutnya memakai HPP baru', () {
+      final id = masukkanGula();
+      final shift = jual.bukaShift(cabangId: cabang.id, kasirId: kasir.id, modalAwal: 0);
+      final gula = katalog.untukKasirBarcode('8990001', cabang.id)!;
+      jual.simpan(
+          cabang: cabang, kasir: kasir, shift: shift, keranjang: Keranjang()..tambah(gula, qty: 2),
+          metode: MetodeBayar.tunai, uangDiterima: 40000); // 2 × 17.500 = 35.000, modal 2 × 16.200
+      jam.maju();
+      final dari = awalHariWibUtc(jam.t), sampai = dari.add(const Duration(days: 1));
+      final sebelum = LaporanRepo(db).ringkasan(cabang.id, dari, sampai);
+      expect(sebelum.modalTerjual, 2 * 16200);
+      HargaRepo(db).ubahHpp(cabang: cabang, barangId: id, hppBaru: 17000, oleh: admin);
+      final sesudah = LaporanRepo(db).ringkasan(cabang.id, dari, sampai);
+      expect(sesudah.modalTerjual, 2 * 16200, reason: 'penjualan lama tetap memakai HPP saat dijual');
+      expect(sesudah.labaKotor, sebelum.labaKotor);
+      jam.maju();
+      jual.simpan(
+          cabang: cabang, kasir: kasir, shift: shift, keranjang: Keranjang()..tambah(katalog.untukKasirBarcode('8990001', cabang.id)!, qty: 1),
+          metode: MetodeBayar.tunai, uangDiterima: 20000);
+      expect(LaporanRepo(db).ringkasan(cabang.id, dari, sampai).modalTerjual, 2 * 16200 + 17000);
+    });
+
+    test('simpan harga dan HPP sekaligus: satu transaksi; gagal satu, HPP juga tidak tersimpan', () {
+      final id = masukkanGula();
+      final repo = HargaRepo(db);
+      jam.maju();
+      // grosir 17.000 tidak boleh <= HPP baru 17.000 (HPP diperiksa lebih dulu, jadi pakai HPP baru)
+      expect(
+        () => repo.simpanPerubahan(
+            cabang: cabang, barangId: id, oleh: spv, hargaBaru: 17500, grosir: const [TingkatGrosir(minQty: 10, harga: 17000)], alasan: 'Lainnya', hppBaru: 17000),
+        throwsArgumentError,
+      );
+      expect(katalog.detail(id, cabang.id)!.hpp, 16200, reason: 'HPP ikut dibatalkan');
+      expect(db.satu('SELECT COUNT(*) AS n FROM hpp_barang')!['n'], 1);
+      final ok = repo.simpanPerubahan(
+          cabang: cabang, barangId: id, oleh: spv, hargaBaru: 18500, grosir: const [TingkatGrosir(minQty: 10, harga: 18000)], alasan: 'Harga dari supplier naik', hppBaru: 17000);
+      expect(ok.usulanHargaId, isNull);
+      expect(ok.usulanHppId, isNull);
+      final d = katalog.detail(id, cabang.id)!;
+      expect(d.hpp, 17000);
+      expect(d.harga!.eceran, 18500);
+    });
+
+    test('simpan HPP saja: alasan tidak diperlukan dan harga tidak berubah', () {
+      final id = masukkanGula();
+      final hasil = HargaRepo(db).simpanPerubahan(cabang: cabang, barangId: id, oleh: admin, hppBaru: 16900);
+      expect(hasil.usulanHppId, isNull);
+      expect(katalog.detail(id, cabang.id)!.hpp, 16900);
+      expect(db.satu("SELECT COUNT(*) AS n FROM harga_jual WHERE sumber = 'ubah_harga'")!['n'], 0);
+      expect(() => HargaRepo(db).simpanPerubahan(cabang: cabang, barangId: id, oleh: admin), throwsArgumentError);
+    });
+
+    test('kasir ubah HPP: hanya usulan, HPP lama tetap berlaku; muncul di Perlu dicek', () {
+      final id = masukkanGula();
+      final repo = HargaRepo(db);
+      final usulanId = repo.ubahHpp(cabang: cabang, barangId: id, hppBaru: 16800, oleh: kasir);
+      expect(usulanId, isNotNull);
+      expect(katalog.detail(id, cabang.id)!.hpp, 16200);
+      expect(db.satu('SELECT COUNT(*) AS n FROM hpp_barang')!['n'], 1);
+      expect(repo.jumlahUsulanHppMenunggu(cabang.id), 1);
+      expect(LaporanRepo(db).perluDicek(cabang.id, DateTime.utc(2000), DateTime.utc(2100)).usulanHarga, 1);
+      expect(db.satu("SELECT COUNT(*) AS n FROM outbox WHERE tabel = 'usulan_hpp'")!['n'], 1);
+      final u = repo.daftarUsulanHpp(cabang.id).single;
+      expect(u.hppLama, 16200);
+      expect(u.hppBaru, 16800);
+      expect(u.hargaEceran, 17500);
+      expect(u.dimintaOleh, 'Siti');
+    });
+
+    test('usulan HPP disetujui SPV: HPP baru berlaku, tercatat siapa yang meminta dan menyetujui', () {
+      final id = masukkanGula();
+      final repo = HargaRepo(db);
+      final u = repo.ubahHpp(cabang: cabang, barangId: id, hppBaru: 16800, oleh: kasir)!;
+      jam.maju();
+      repo.putuskanUsulanHpp(usulanId: u, setuju: true, oleh: spv);
+      expect(katalog.detail(id, cabang.id)!.hpp, 16800);
+      expect(db.satu('SELECT ref_id FROM hpp_barang WHERE hpp = 16800')!['ref_id'], u);
+      expect(repo.daftarUsulanHpp(cabang.id).single.status, 'disetujui');
+      final log = db.satu("SELECT * FROM log_aktivitas WHERE aksi = 'usulan_hpp_disetujui'")!;
+      expect(log['pengguna_id'], kasir.id);
+      expect(log['disetujui_oleh'], spv.id);
+    });
+
+    test('usulan HPP: kasir tidak boleh memutuskan; ditolak = HPP tetap; keputusan kedua ditolak', () {
+      final id = masukkanGula();
+      final repo = HargaRepo(db);
+      final u = repo.ubahHpp(cabang: cabang, barangId: id, hppBaru: 16800, oleh: kasir)!;
+      expect(() => repo.putuskanUsulanHpp(usulanId: u, setuju: true, oleh: kasir), throwsStateError);
+      jam.maju();
+      repo.putuskanUsulanHpp(usulanId: u, setuju: false, oleh: spv);
+      expect(katalog.detail(id, cabang.id)!.hpp, 16200);
+      expect(() => repo.putuskanUsulanHpp(usulanId: u, setuju: true, oleh: admin), throwsStateError, reason: 'sudah diputuskan');
+      expect(katalog.detail(id, cabang.id)!.hpp, 16200);
+      expect(repo.jumlahUsulanHppMenunggu(cabang.id), 0);
+    });
+
+    test('riwayat HPP dan usulan HPP tidak bisa diubah atau dihapus (trigger)', () {
+      final id = masukkanGula();
+      final u = HargaRepo(db).ubahHpp(cabang: cabang, barangId: id, hppBaru: 16800, oleh: kasir)!;
+      expect(() => db.jalankan('DELETE FROM usulan_hpp WHERE id = ?', [u]), throwsA(anything));
+      expect(() => db.jalankan('UPDATE usulan_hpp SET hpp_baru = 1 WHERE id = ?', [u]), throwsA(anything));
+      expect(() => db.jalankan('UPDATE hpp_barang SET hpp = 1'), throwsA(anything));
+      expect(() => db.jalankan('DELETE FROM hpp_barang'), throwsA(anything));
+    });
+
     test('harga dari pusat yang lebih baru menggantikan harga khusus toko', () {
       final id = masukkanGula();
       jam.maju(60);

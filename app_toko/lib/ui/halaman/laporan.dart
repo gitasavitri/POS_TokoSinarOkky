@@ -213,6 +213,10 @@ const _namaAksi = {
   'usulan_harga': 'Usulan harga (kasir)',
   'usulan_harga_disetujui': 'Usulan harga disetujui',
   'usulan_harga_ditolak': 'Usulan harga ditolak',
+  'ubah_hpp': 'Ubah HPP',
+  'usulan_hpp': 'Usulan HPP (kasir)',
+  'usulan_hpp_disetujui': 'Usulan HPP disetujui',
+  'usulan_hpp_ditolak': 'Usulan HPP ditolak',
   'minta_koreksi': 'Minta koreksi',
   'koreksi_disetujui': 'Koreksi disetujui',
   'koreksi_ditolak': 'Koreksi ditolak',
@@ -229,7 +233,7 @@ const _namaAksi = {
 };
 
 const _aksiPenting = {
-  'batal_transaksi', 'akun_terkunci', 'login_pin_gagal', 'login_admin_gagal', 'koreksi_disetujui', 'usulan_harga_disetujui', 'stok_opname', 'retur',
+  'batal_transaksi', 'akun_terkunci', 'login_pin_gagal', 'login_admin_gagal', 'koreksi_disetujui', 'usulan_harga_disetujui', 'usulan_hpp_disetujui', 'ubah_hpp', 'stok_opname', 'retur',
   'hitung_ulang_shift', 'kas_keluar', 'tutup_shift_belum_dihitung', 'hitung_amplop_shift',
 };
 
@@ -244,6 +248,11 @@ String ringkasDetail(String aksi, Map<String, Object?> d) {
     case 'usulan_harga_disetujui':
     case 'usulan_harga_ditolak':
       return '${d['nama'] ?? ''} ${d['harga_lama'] == null ? '' : '${formatAngka(n('harga_lama') ?? 0)} → '}${formatAngka(n('harga_baru') ?? 0)}'.trim();
+    case 'ubah_hpp':
+    case 'usulan_hpp':
+    case 'usulan_hpp_disetujui':
+    case 'usulan_hpp_ditolak':
+      return '${d['nama'] ?? ''} ${d['hpp_lama'] == null ? '' : '${formatAngka(n('hpp_lama') ?? 0)} → '}${formatAngka(n('hpp_baru') ?? 0)}'.trim();
     case 'tutup_shift':
       return 'kas ${formatAngka(n('kas_dihitung') ?? 0)}, seharusnya ${formatAngka(n('kas_sistem') ?? 0)}, selisih ${formatAngka(n('selisih') ?? 0)}';
     case 'buka_shift':

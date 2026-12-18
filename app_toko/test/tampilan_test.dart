@@ -390,6 +390,80 @@ void main() {
     app.keluar();
   });
 
+  testWidgets('Ubah HPP di layar Ubah harga: SPV langsung berlaku tanpa alasan; harga jual tidak berubah', (t) async {
+    final s = await t.runAsync(_siapkanToko);
+    final app = s!.app;
+    final barang = app.katalog.cariBarcode('8990001', app.cabang.id)!;
+    final hppAwal = barang.hpp!;
+    final hargaAwal = barang.harga!.eceran;
+    app.masuk(s.spv);
+    await _pasang(t, app);
+    await t.tap(find.text(MenuAdmin.ubahHarga.label).first);
+    await _tunggu(t);
+    await t.enterText(find.byType(TextField).first, '8990001');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await _tunggu(t);
+    expect(find.byKey(const ValueKey('hpp-baru')), findsOneWidget);
+    expect(find.text('HPP SEKARANG'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const ValueKey('simpan-ubah-harga'))).onPressed, isNull, reason: 'belum ada yang berubah');
+    await t.enterText(find.byKey(const ValueKey('hpp-baru')), '${hppAwal + 600}');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Alasan perubahan'), findsNothing, reason: 'HPP saja tidak perlu alasan');
+    expect(find.textContaining('Stok tidak berubah'), findsOneWidget);
+    expect(find.text('Simpan HPP baru'), findsOneWidget);
+    await _foto(t, '60-spv-ubah-hpp');
+    await t.ensureVisible(find.byKey(const ValueKey('simpan-ubah-harga')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('simpan-ubah-harga')));
+    await _tunggu(t);
+    final d = app.katalog.cariBarcode('8990001', app.cabang.id)!;
+    expect(d.hpp, hppAwal + 600);
+    expect(d.harga!.eceran, hargaAwal);
+    expect(app.harga.jumlahUsulanHppMenunggu(app.cabang.id), 0);
+    app.keluar();
+  });
+
+  testWidgets('Kasir ubah HPP jadi usulan; SPV menyetujui dari layar Persetujuan harga', (t) async {
+    final s = await t.runAsync(_siapkanToko);
+    final app = s!.app;
+    final hppAwal = app.katalog.cariBarcode('8990001', app.cabang.id)!.hpp!;
+    app.masuk(s.kasir);
+    await _pasang(t, app);
+    await t.tap(find.text(MenuKasir.ubahHarga.label));
+    await _tunggu(t);
+    await t.enterText(find.byType(TextField).first, '8990001');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await _tunggu(t);
+    await t.enterText(find.byKey(const ValueKey('hpp-baru')), '${hppAwal + 600}');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Kirim usulan HPP'), findsOneWidget);
+    expect(find.textContaining('menjadi usulan'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('simpan-ubah-harga')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('simpan-ubah-harga')));
+    await _tunggu(t);
+    expect(app.katalog.cariBarcode('8990001', app.cabang.id)!.hpp, hppAwal, reason: 'HPP lama tetap berlaku');
+    final u = app.harga.daftarUsulanHpp(app.cabang.id).single;
+    expect(u.status, 'menunggu');
+    app.keluar();
+
+    app.masuk(s.spv);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text(MenuAdmin.usulanHarga.label).first);
+    await _tunggu(t);
+    expect(find.textContaining('HPP menunggu persetujuan (1)'), findsOneWidget);
+    await _foto(t, '61-spv-usulan-hpp');
+    await t.tap(find.byKey(ValueKey('setuju-hpp-${u.id}')));
+    await _tunggu(t);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Setujui')));
+    await _tunggu(t);
+    await _tunggu(t);
+    expect(app.katalog.cariBarcode('8990001', app.cabang.id)!.hpp, hppAwal + 600);
+    expect(find.textContaining('HPP menunggu persetujuan'), findsNothing);
+    expect(find.text('HPP sudah diputuskan'), findsOneWidget);
+    app.keluar();
+  });
+
   testWidgets('SPV: nonaktifkan barang dari Produk & stok → hilang dari daftar dan kasir; aktifkan lagi dari filter Barang nonaktif', (t) async {
     final s = await t.runAsync(_siapkanToko);
     final app = s!.app;

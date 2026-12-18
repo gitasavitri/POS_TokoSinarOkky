@@ -20,6 +20,7 @@ class IsiUbahHarga extends StatefulWidget {
 class _IsiUbahHargaState extends State<IsiUbahHarga> {
   final _scan = TextEditingController();
   final _baru = TextEditingController();
+  final _hppC = TextEditingController();
   DetailBarang? _barang;
   int _hargaBaru = 0;
   List<(TextEditingController, TextEditingController)> _grosir = [];
@@ -51,6 +52,7 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
       _barang = b;
       _hargaBaru = b.harga!.eceran;
       _baru.text = formatAngka(_hargaBaru);
+      _hppC.text = b.hpp == null ? '' : formatAngka(b.hpp!);
       _grosir = [for (final g in b.harga!.grosir) (TextEditingController(text: '${g.minQty}'), TextEditingController(text: formatAngka(g.harga)))];
       _alasan = null;
       _scan.clear();
@@ -71,30 +73,52 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
 
   List<TingkatGrosir> get _tingkat => [for (final (m, h) in _grosir) TingkatGrosir(minQty: bacaAngka(m.text), harga: bacaAngka(h.text))];
 
+  /// HPP baru yang diketik; null kalau kosong.
+  int? get _hppBaruNilai => _hppC.text.trim().isEmpty ? null : bacaAngka(_hppC.text);
+
+  bool _hppBerubah(DetailBarang b) => _hppBaruNilai != null && _hppBaruNilai != b.hpp;
+
+  bool _grosirBerubah(DetailBarang b) {
+    final a = b.harga!.grosir, n = _tingkat;
+    if (a.length != n.length) return true;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].minQty != n[i].minQty || a[i].harga != n[i].harga) return true;
+    }
+    return false;
+  }
+
+  bool _hargaBerubah(DetailBarang b) => _hargaBaru != b.harga!.eceran || _grosirBerubah(b);
+
   Future<void> _simpan() async {
     final b = _barang;
     if (b == null) return;
-    if (_alasan == null) return tampilkanPesan(context, 'Pilih alasan perubahan.', galat: true);
+    final hargaBerubah = _hargaBerubah(b);
+    final hppBerubah = _hppBerubah(b);
+    if (!hargaBerubah && !hppBerubah) return;
+    if (hargaBerubah && _alasan == null) return tampilkanPesan(context, 'Pilih alasan perubahan harga.', galat: true);
     try {
-      final usulanId = app.harga.ubahHarga(
+      final hasil = app.harga.simpanPerubahan(
         cabang: app.cabang,
         barangId: b.id,
-        hargaBaru: _hargaBaru,
-        grosir: _tingkat,
-        alasan: _alasan!,
         oleh: app.penggunaAktif!,
+        hargaBaru: hargaBerubah ? _hargaBaru : null,
+        grosir: _tingkat,
+        alasan: _alasan,
+        hppBaru: hppBerubah ? _hppBaruNilai : null,
       );
       if (!mounted) return;
+      final usulan = hasil.usulanHargaId != null || hasil.usulanHppId != null;
+      final bagian = [if (hargaBerubah) 'Harga', if (hppBerubah) 'HPP'].join(' dan ');
       tampilkanPesan(
           context,
-          usulanId == null
-              ? 'Harga ${b.nama} disimpan dan langsung berlaku di kasir.'
-              : 'Usulan harga ${b.nama} terkirim ke SPV/Admin. Harga lama tetap berlaku sampai disetujui.');
+          usulan
+              ? 'Usulan ${bagian.toLowerCase().replaceFirst('hpp', 'HPP')} ${b.nama} terkirim ke SPV/Admin. Yang lama tetap berlaku sampai disetujui.'
+              : '$bagian ${b.nama} disimpan.${hargaBerubah ? ' Harga langsung berlaku di kasir.' : ''}');
       setState(() {
         _barang = null;
         _muatAntrean();
       });
-      final pesan = usulanId == null ? null : app.harga.pesanWaUsulan(app.cabang, usulanId: usulanId);
+      final pesan = hasil.usulanHargaId == null ? null : app.harga.pesanWaUsulan(app.cabang, usulanId: hasil.usulanHargaId);
       if (pesan != null) await tawarkanKirimWa(context, pesan);
     } catch (e) {
       if (mounted) tampilkanPesan(context, pesanGalat(e), galat: true);
@@ -222,7 +246,9 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
         ? (Warna.abuMuda, Warna.teks2)
         : (cek!.perluPinSpv ? (Warna.merahMuda, Warna.merahTua) : (_hargaBaru > lama ? (Warna.utamaMuda, Warna.utamaGelap) : (Warna.oranyeMuda, Warna.oranyeTua)));
     final salahGrosir = periksaTingkatGrosir(eceran: _hargaBaru, hpp: b.hpp, tingkat: _tingkat);
-    final untung = _hargaBaru - (b.hpp ?? 0);
+    final hppBerubah = _hppBerubah(b);
+    final hargaBerubah = _hargaBerubah(b);
+    final bisaSimpan = (hargaBerubah || hppBerubah) && _hargaBaru > 0 && salahGrosir.isEmpty;
 
     return Panel(
       judul: b.nama,
@@ -252,20 +278,35 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
           ]),
         ),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: Warna.garisTipis, width: 2)),
-          child: Wrap(spacing: 24, children: [
-            Text.rich(TextSpan(style: const TextStyle(fontSize: 17), children: [
-              const TextSpan(text: 'HPP: '),
-              TextSpan(text: b.hpp == null ? '-' : formatRupiah(b.hpp!), style: const TextStyle(fontWeight: FontWeight.w800)),
-              const TextSpan(text: '  (hanya berubah lewat barang masuk)', style: TextStyle(fontSize: 15, color: Warna.teksPudar)),
-            ])),
-            if (_hargaBaru > 0 && b.hpp != null)
-              Text(untung > 0 ? 'Untung per ${b.satuan}: ${formatRupiah(untung)}' : 'Rugi per ${b.satuan}: ${formatRupiah(-untung)}',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: untung > 0 ? Warna.suksesTua : Warna.merah)),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _Kotak('HPP SEKARANG', b.hpp == null ? '-' : formatRupiah(b.hpp!), Warna.abuMuda, Warna.teks)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: InputRupiah(
+                key: const ValueKey('hpp-baru'),
+                controller: _hppC,
+                besar: true,
+                label: 'HPP BARU',
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: _untung(b, lama, hppBerubah)),
           ]),
         ),
+        if (hppBerubah) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Stok tidak berubah. HPP baru dipakai untuk penjualan berikutnya; laba transaksi yang sudah terjadi tidak ikut berubah. '
+            'Tercatat otomatis di log.',
+            style: const TextStyle(fontSize: 15, color: Warna.teks2),
+          ),
+          if (peringatanHppBaru(hppBaru: _hppBaruNilai!, hargaEceran: _hargaBaru > 0 ? _hargaBaru : lama) case final p?) ...[
+            const SizedBox(height: 10),
+            KotakPesan(p, jenis: JenisPesan.galat),
+          ],
+        ],
         const SizedBox(height: 16),
         const LabelKecil('Harga grosir', warna: Warna.utamaGelap),
         const SizedBox(height: 10),
@@ -306,6 +347,7 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
             child: const Text('+ Tambah tingkat harga'),
           ),
         ),
+        if (hargaBerubah) ...[
         const SizedBox(height: 16),
         SizedBox(
           width: 420,
@@ -317,8 +359,11 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
             onChanged: (v) => setState(() => _alasan = v),
           ),
         ),
+        ],
         const SizedBox(height: 16),
-        if (perluPin)
+        if (hppBerubah && hppPerluPersetujuan(app.penggunaAktif!.peran))
+          const KotakPesan('Perubahan HPP dari kasir menjadi usulan. HPP lama tetap berlaku sampai SPV/Admin menyetujui.')
+        else if (perluPin)
           KotakPesan('Perlu persetujuan SPV: ${cek!.alasan} PIN SPV diminta saat menyimpan.')
         else if (_hargaBaru > 0 && _hargaBaru != lama)
           const KotakPesan('Langsung berlaku di kasir setelah disimpan. Tercatat di log dan dilaporkan ke Admin.', jenis: JenisPesan.berhasil),
@@ -327,8 +372,11 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
           OutlinedButton(onPressed: () => setState(() => _barang = null), child: const Text('Batal')),
           const SizedBox(width: 10),
           FilledButton(
-            onPressed: _hargaBaru > 0 && salahGrosir.isEmpty ? _simpan : null,
-            child: Text(perluPin ? 'Simpan (PIN SPV)' : 'Simpan harga baru'),
+            key: const ValueKey('simpan-ubah-harga'),
+            onPressed: bisaSimpan ? _simpan : null,
+            child: Text(!hargaBerubah && hppBerubah
+                ? (hppPerluPersetujuan(app.penggunaAktif!.peran) ? 'Kirim usulan HPP' : 'Simpan HPP baru')
+                : (perluPin ? 'Simpan (PIN SPV)' : 'Simpan harga baru')),
           ),
         ]),
       ]),
@@ -336,8 +384,30 @@ class _IsiUbahHargaState extends State<IsiUbahHarga> {
   }
 }
 
+extension on _IsiUbahHargaState {
+  /// Kotak untung per satuan. Kalau HPP diubah: "tadinya" ikut ditampilkan.
+  Widget _untung(DetailBarang b, int hargaLama, bool hppBerubah) {
+    final hargaPakai = _hargaBaru > 0 ? _hargaBaru : hargaLama;
+    final hppPakai = hppBerubah ? _hppBaruNilai! : b.hpp;
+    if (hppPakai == null) return const _Kotak('UNTUNG', '-', Warna.abuMuda, Warna.teks2);
+    final untung = hargaPakai - hppPakai;
+    final tadinya = b.hpp == null ? null : hargaLama - b.hpp!;
+    final warna = untung <= 0 ? Warna.merahTua : (hppBerubah && tadinya != null && untung < tadinya ? Warna.oranyeTua : Warna.suksesTua);
+    final latar = untung <= 0 ? Warna.merahMuda : (hppBerubah && tadinya != null && untung < tadinya ? Warna.oranyeMuda : Warna.utamaMuda);
+    final teks = untung > 0 ? formatRupiah(untung) : '-${formatRupiah(-untung)}';
+    return _Kotak(
+      untung > 0 ? 'UNTUNG PER ${b.satuan.toUpperCase()}' : 'RUGI PER ${b.satuan.toUpperCase()}',
+      untung > 0 ? teks : formatRupiah(-untung),
+      latar,
+      warna,
+      catatan: hppBerubah && tadinya != null ? 'tadinya ${formatRupiah(tadinya)}' : null,
+    );
+  }
+}
+
 class _Kotak extends StatelessWidget {
-  const _Kotak(this.label, this.nilai, this.latar, this.warna);
+  const _Kotak(this.label, this.nilai, this.latar, this.warna, {this.catatan});
+  final String? catatan;
   final String label;
   final String nilai;
   final Color latar;
@@ -349,6 +419,7 @@ class _Kotak extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
           Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: warna)),
           FittedBox(fit: BoxFit.scaleDown, child: Text(nilai, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: warna))),
+          if (catatan != null) Text(catatan!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: warna)),
         ]),
       );
 }

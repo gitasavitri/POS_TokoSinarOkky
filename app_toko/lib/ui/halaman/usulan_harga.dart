@@ -15,6 +15,7 @@ class IsiUsulanHarga extends StatefulWidget {
 
 class _IsiUsulanHargaState extends State<IsiUsulanHarga> {
   late List<UsulanHargaBaris> _daftar;
+  late List<UsulanHppBaris> _daftarHpp;
 
   @override
   void initState() {
@@ -22,7 +23,30 @@ class _IsiUsulanHargaState extends State<IsiUsulanHarga> {
     _muat();
   }
 
-  void _muat() => setState(() => _daftar = context.app.harga.daftarUsulan(context.app.cabang.id));
+  void _muat() => setState(() {
+        _daftar = context.app.harga.daftarUsulan(context.app.cabang.id);
+        _daftarHpp = context.app.harga.daftarUsulanHpp(context.app.cabang.id);
+      });
+
+  Future<void> _putuskanHpp(UsulanHppBaris u, bool setuju) async {
+    final ok = await konfirmasi(
+      context,
+      judul: setuju ? 'Setujui HPP baru?' : 'Tolak usulan HPP?',
+      isi: setuju
+          ? '${u.namaBarang}: ${u.hppLama == null ? '' : '${formatRupiah(u.hppLama!)} → '}${formatRupiah(u.hppBaru)}. HPP baru langsung dipakai.'
+          : 'Usulan HPP ${u.namaBarang} dari ${u.dimintaOleh} ditolak. HPP tidak berubah.',
+      ya: setuju ? 'Setujui' : 'Tolak',
+      bahaya: !setuju,
+    );
+    if (!ok || !mounted) return;
+    try {
+      context.app.harga.putuskanUsulanHpp(usulanId: u.id, setuju: setuju, oleh: context.app.penggunaAktif!);
+      tampilkanPesan(context, setuju ? 'HPP baru disetujui dan berlaku.' : 'Usulan HPP ditolak. HPP tidak berubah.');
+    } catch (e) {
+      tampilkanPesan(context, pesanGalat(e), galat: true);
+    }
+    if (mounted) _muat();
+  }
 
   String _selisih(UsulanHargaBaris u) {
     if (u.hargaLama == null) return 'Harga pertama';
@@ -72,14 +96,16 @@ class _IsiUsulanHargaState extends State<IsiUsulanHarga> {
   Widget build(BuildContext context) {
     final menunggu = _daftar.where((u) => u.status == statusUsulanMenunggu).toList();
     final selesai = _daftar.where((u) => u.status != statusUsulanMenunggu).toList();
+    final hppMenunggu = _daftarHpp.where((u) => u.status == statusUsulanMenunggu).toList();
+    final hppSelesai = _daftarHpp.where((u) => u.status != statusUsulanMenunggu).toList();
     return ListView(padding: const EdgeInsets.all(24), children: [
       const KotakPesan(
-        'Harga yang diubah kasir tidak langsung berlaku. Harga lama tetap dipakai di kasir sampai usulan disetujui.',
+        'Harga dan HPP yang diubah kasir tidak langsung berlaku. Yang lama tetap dipakai sampai usulan disetujui.',
         jenis: JenisPesan.info,
       ),
       const SizedBox(height: 16),
       Panel(
-        judul: 'Menunggu persetujuan (${menunggu.length})',
+        judul: 'Harga menunggu persetujuan (${menunggu.length})',
         warnaKepala: Warna.oranyeMuda,
         padding: EdgeInsets.zero,
         child: menunggu.isEmpty
@@ -118,6 +144,44 @@ class _IsiUsulanHargaState extends State<IsiUsulanHarga> {
                 ],
               ),
       ),
+      if (hppMenunggu.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Panel(
+          judul: 'HPP menunggu persetujuan (${hppMenunggu.length})',
+          warnaKepala: Warna.oranyeMuda,
+          padding: EdgeInsets.zero,
+          child: TabelSederhana(
+            kolom: const ['Barang', 'HPP', 'Diusulkan', ''],
+            lebar: const [4, 5, 3, 4],
+            baris: [
+              for (final u in hppMenunggu)
+                [
+                  Text(u.namaBarang, style: gayaSelTebal),
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${u.hppLama == null ? '' : '${formatRupiah(u.hppLama!)} → '}${formatRupiah(u.hppBaru)}', style: gayaSelTebal),
+                    if (peringatanHppBaru(hppBaru: u.hppBaru, hargaEceran: u.hargaEceran) case final p?)
+                      Text(p, style: const TextStyle(fontSize: 13, color: Warna.merah)),
+                  ]),
+                  Text('${u.dimintaOleh}\n${formatJam(u.dibuat)} ${formatTanggal(u.dibuat)}', style: const TextStyle(fontSize: 15)),
+                  Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 6, children: [
+                    OutlinedButton(
+                      key: ValueKey('tolak-hpp-${u.id}'),
+                      onPressed: () => _putuskanHpp(u, false),
+                      style: OutlinedButton.styleFrom(foregroundColor: Warna.merah, minimumSize: const Size(48, 46)),
+                      child: const Text('Tolak'),
+                    ),
+                    FilledButton(
+                      key: ValueKey('setuju-hpp-${u.id}'),
+                      onPressed: () => _putuskanHpp(u, true),
+                      style: FilledButton.styleFrom(minimumSize: const Size(48, 46)),
+                      child: const Text('Setujui'),
+                    ),
+                  ]),
+                ],
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 20),
       Panel(
         judul: 'Sudah diputuskan',
@@ -139,6 +203,26 @@ class _IsiUsulanHargaState extends State<IsiUsulanHarga> {
                 ],
               ),
       ),
+      if (hppSelesai.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Panel(
+          judul: 'HPP sudah diputuskan',
+          padding: EdgeInsets.zero,
+          child: TabelSederhana(
+            kolom: const ['Barang', 'HPP', 'Diputuskan', 'Status'],
+            lebar: const [4, 5, 3, 2],
+            baris: [
+              for (final u in hppSelesai)
+                [
+                  Text(u.namaBarang, style: gayaSelTebal),
+                  Text('${u.hppLama == null ? '' : '${formatRupiah(u.hppLama!)} → '}${formatRupiah(u.hppBaru)}', style: gayaSel),
+                  Text(u.diputuskanOleh ?? 'Admin pusat', style: gayaSel),
+                  Lencana.status(u.status),
+                ],
+            ],
+          ),
+        ),
+      ],
     ]);
   }
 }

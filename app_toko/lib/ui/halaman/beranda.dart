@@ -50,7 +50,7 @@ class MenuBeranda extends StatelessWidget {
       if (cek.terkunci > 0 && MenuAdmin.karyawan.bolehUntuk(p.peran))
         itemCek('${cek.terkunci} akun terkunci', 'Salah PIN 5 kali · buka di Karyawan', penting: true, ke: MenuAdmin.karyawan),
       if (cek.usulanHarga > 0)
-        itemCek('${cek.usulanHarga} usulan harga dari kasir', 'Harga lama masih berlaku · setujui atau tolak', penting: true, ke: MenuAdmin.usulanHarga),
+        itemCek('${cek.usulanHarga} usulan harga/HPP dari kasir', 'Yang lama masih berlaku · setujui atau tolak', penting: true, ke: MenuAdmin.usulanHarga),
       if (cek.koreksiMenunggu > 0) itemCek('${cek.koreksiMenunggu} koreksi barang masuk', 'Menunggu persetujuan', penting: false, ke: MenuAdmin.koreksi),
       if (menipis > 0) itemCek('$menipis barang stok hampir habis', 'Buka Produk & stok', penting: false, ke: MenuAdmin.produk),
       if (cek.selisihKas > 0) itemCek('${cek.selisihKas} shift dengan selisih kas', 'Lihat di Log aktivitas', penting: false, ke: MenuAdmin.log),

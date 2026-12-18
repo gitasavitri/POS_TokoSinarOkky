@@ -63,7 +63,8 @@ Logika bisnis (hitung harga grosir, kembalian, HPP, validasi) ditaruh di `packag
 | Tukar / kembalikan barang (retur) | Ya, ≤ 3 hari dari tanggal struk; lebih → PIN SPV | Ya | Ya |
 | Catat barang masuk (stok + HPP) | Ya | Ya | Ya |
 | Ubah harga jual & grosir (lewat barang masuk atau Ubah harga), naik maupun turun | Hanya usulan, menunggu SPV/Admin (revisi T) | Langsung berlaku | Langsung berlaku |
-| Setujui / tolak usulan harga kasir | Tidak | Ya (Aplikasi Toko) | Ya (Aplikasi Toko; Admin pusat di Aplikasi Pusat) |
+| Ubah HPP tanpa barang masuk (layar Ubah harga) | Hanya usulan, menunggu SPV/Admin (revisi U) | Langsung berlaku | Langsung berlaku |
+| Setujui / tolak usulan harga atau usulan HPP kasir | Tidak | Ya (Aplikasi Toko) | Ya (Aplikasi Toko; Admin pusat di Aplikasi Pusat) |
 | Ubah barang masuk yang sudah terkirim (koreksi) | Tidak (hanya minta) | Ya | Ya |
 | Stok opname | Tidak | Ya | Ya |
 | Lihat laporan | Tidak | Toko sendiri | Toko sendiri (app toko) / semua (app pusat) |
@@ -94,7 +95,7 @@ Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
 - Harga grosir harus lebih murah dari harga eceran dan lebih besar dari HPP. Tingkat berikutnya harus `min_qty` lebih besar.
 - Ubah harga tanpa barang masuk: wajib pilih alasan. Kasir tidak pernah mengubah harga langsung: ia membuat **usulan harga** (lihat bagian "Usulan harga"). SPV/Admin langsung berlaku.
 - Turun lebih dari 10% atau harga ≤ HPP: tetap berlaku di kasir kalau SPV/Admin yang mengubah, tapi layar persetujuan memberi peringatan merah kepada yang memutuskan.
-- HPP **tidak** bisa diubah dari layar Ubah harga. HPP hanya berubah lewat barang masuk.
+- HPP berubah lewat barang masuk, atau lewat kotak **HPP baru** di layar Ubah harga (revisi U, 18 Des 2026, lihat "Ubah HPP tanpa barang masuk").
 
 **HPP (asumsi, menunggu keputusan pemilik)**
 - HPP rata-rata tertimbang per cabang:
@@ -156,6 +157,19 @@ Persetujuan dicatat di `log_aktivitas` dengan id kasir **dan** id SPV.
 - `usulan_harga` tidak bisa dihapus dan hanya boleh di-UPDATE sekali: dari `menunggu` ke `disetujui`/`ditolak` (trigger). Keputusan tercatat di `log_aktivitas` (`usulan_harga`, `usulan_harga_disetujui`, `usulan_harga_ditolak`).
 - Pemberitahuan: tombol manual "Kirim ke WA" membuka WhatsApp dengan pesan terisi (`wa.me`, tanpa nomor, pengirim memilih penerima). **Tidak ada pengiriman otomatis** dan tidak memakai layanan berbayar.
 - Batas diketahui: kalau PC toko offline dan SPV memutuskan di toko sementara Admin pusat memutuskan hal berbeda, yang sampai ke server lebih dulu yang berlaku di server; tampilan PC toko yang kalah tidak diubah.
+
+**Ubah HPP tanpa barang masuk (revisi U, 18 Des 2026, migrasi 007)**
+- Permintaan pemilik: HPP kadang berubah karena info baru walau stok tidak bertambah. Dikerjakan di layar Ubah harga (kotak "HPP baru") dan, menyusul, di Aplikasi Pusat.
+- Tanpa kolom alasan. Alasan harga jual tetap wajib, tapi hanya kalau harga jual atau grosir ikut berubah.
+- SPV/Admin: langsung berlaku = baris BARU di `hpp_barang` (`ref_id` NULL) + `outbox` + `log_aktivitas` (`ubah_hpp`), satu transaksi. Riwayat HPP tidak diubah.
+- Kasir: baris `usulan_hpp` (`status = 'menunggu'`) + `outbox` + log (`usulan_hpp`). HPP lama tetap berlaku sampai SPV/Admin menyetujui
+  (`usulan_hpp_disetujui` / `usulan_hpp_ditolak`; disetujui = baris baru `hpp_barang` dengan `ref_id` = id usulan). Aturan siapa memutuskan sama dengan usulan harga:
+  yang lebih dulu yang berlaku, kasir tidak boleh memutuskan. `usulan_hpp` tidak bisa dihapus dan hanya boleh di-UPDATE sekali (trigger).
+- Stok tidak berubah. Laba transaksi lama tidak berubah (`transaksi_item.hpp_satuan` menyimpan HPP saat dijual). Nilai stok dan penjualan berikutnya memakai HPP baru;
+  rata-rata tertimbang di barang masuk berikutnya mulai dari HPP baru itu.
+- HPP baru tidak boleh minus dan harus beda dari HPP sekarang. HPP baru di atas atau sama dengan harga jual hanya diberi peringatan, bukan dilarang.
+- Usulan HPP dihitung bersama usulan harga di "Perlu dicek" dan tampil di layar Persetujuan harga.
+- Perubahan HPP dan harga di satu layar disimpan dalam satu transaksi (`HargaRepo.simpanPerubahan`).
 
 **Nonaktifkan barang (Produk & stok)**
 - Tidak ada yang dihapus. Nonaktif = `barang_cabang.aktif = 0` untuk toko itu: barang hilang dari kasir, pencarian, dan daftar Produk & stok
