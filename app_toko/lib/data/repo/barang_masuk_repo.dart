@@ -5,6 +5,7 @@ import 'package:pos_core/pos_core.dart';
 import '../database.dart';
 import '../model.dart';
 import 'katalog_repo.dart';
+import 'pengguna_repo.dart';
 import 'pengaturan_repo.dart';
 import 'harga_repo.dart';
 
@@ -279,6 +280,66 @@ class BarangMasukRepo {
       });
       return bmId;
     });
+  }
+
+  // ---------------------------------------------------------------- perintah dari pusat
+
+  /// Terapkan perintah barang masuk dari Aplikasi Pusat (dikirim lewat sinkron). Dipanggil di dalam transaksi sinkron.
+  /// Hasilnya barang masuk biasa (terkirim & terkunci) atas nama Admin pusat; HPP rata-rata memakai stok toko ini.
+  /// Kalau gagal (mis. barcode bentrok, barang belum sampai), semua perubahan perintah dibatalkan dan status = gagal + pesan.
+  /// Perintah yang sudah ada di PC ini tidak diterapkan lagi. Mengembalikan false kalau dilewati.
+  bool terapkanPerintahPusat(Map<String, Object?> b, String cabangId) {
+    if (b['cabang_id'] != cabangId) return false;
+    final id = b['id']! as String;
+    if (_db.satu('SELECT 1 FROM perintah_barang_masuk WHERE id = ?', [id]) != null) return false;
+    _db.jalankan(
+      'INSERT INTO perintah_barang_masuk (id, cabang_id, supplier_nama, no_faktur, item_json, dibuat_oleh, status, created_at)'
+      " VALUES (?,?,?,?,?,?,'menunggu',?)",
+      [id, cabangId, b['supplier_nama'], b['no_faktur'], b['item_json'], b['dibuat_oleh'], b['created_at']],
+    );
+    String? bmId;
+    String? pesan;
+    _db.jalankan('SAVEPOINT perintah');
+    try {
+      bmId = _jalankanPerintah(b, cabangId);
+      _db.jalankan('RELEASE perintah');
+    } catch (e) {
+      _db.jalankan('ROLLBACK TO perintah');
+      _db.jalankan('RELEASE perintah');
+      pesan = e is ArgumentError ? '${e.message}' : '$e';
+      if (pesan.length > 280) pesan = pesan.substring(0, 280);
+    }
+    final t = _db.sekarangIso();
+    _db.jalankan(
+      'UPDATE perintah_barang_masuk SET status = ?, pesan = ?, barang_masuk_id = ?, diterapkan_pada = ? WHERE id = ?',
+      [bmId != null ? 'diterapkan' : 'gagal', pesan, bmId, t, id],
+    );
+    _db.outbox('perintah_barang_masuk', id);
+    return true;
+  }
+
+  String _jalankanPerintah(Map<String, Object?> b, String cabangId) {
+    final admin = PenggunaRepo(_db).ambil(b['dibuat_oleh']! as String);
+    if (admin == null) throw ArgumentError('Akun Admin pusat belum sampai ke PC toko. Coba lagi setelah sinkron berikutnya.');
+    final nama = (b['supplier_nama']! as String).trim();
+    final ada = _db.satu('SELECT id FROM supplier WHERE lower(nama) = lower(?) AND aktif = 1 ORDER BY created_at LIMIT 1', [nama]);
+    final supplierId = ada != null ? ada['id'] as String : _katalog.tambahSupplier(nama, cabangId: cabangId, olehId: admin.id);
+    final item = <DraftItemMasuk>[];
+    for (final x in (jsonDecode(b['item_json']! as String) as List<Object?>).cast<Map<String, Object?>>()) {
+      final detail = _katalog.detail(x['barang_id']! as String, cabangId);
+      if (detail == null) throw ArgumentError('Barang belum sampai ke PC toko. Coba lagi setelah sinkron berikutnya.');
+      final d = itemDariBarang(detail);
+      d.jumlah = x['jumlah']! as int;
+      d.hpp = x['hpp']! as int;
+      d.hargaJual = x['harga_jual']! as int;
+      d.grosir = [
+        for (final g in (x['grosir'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+          TingkatGrosir(minQty: g['min_qty']! as int, harga: g['harga']! as int),
+      ];
+      item.add(d);
+    }
+    final cabang = InfoCabang(id: cabangId, kode: '', nama: '', alamat: '', pesanStruk: '', namaToko: '');
+    return kirim(cabang: cabang, oleh: admin, draft: DraftBarangMasuk(supplierId: supplierId, noFaktur: b['no_faktur']! as String, item: item));
   }
 
   // ---------------------------------------------------------------- riwayat & koreksi

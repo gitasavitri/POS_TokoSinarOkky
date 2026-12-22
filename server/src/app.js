@@ -5,6 +5,7 @@ import { buatKodePendaftaran, cekPerangkat, cekSesi, daftarPerangkat as daftarka
 import { satu, transaksi } from './db.js';
 import * as pusat from './pusat.js';
 import * as hpp from './hpp.js';
+import * as masukPusat from './barang_masuk_pusat.js';
 import * as usulan from './usulan.js';
 import { MAKS_AMBIL, MAKS_KIRIM, ambilPerubahan, terimaKiriman } from './sinkron.js';
 import { GalatPengguna, isoUtc, wajib } from './umum.js';
@@ -115,6 +116,12 @@ export function buatApp(pool, { trustProxy = false, catatGalat = console.error, 
   r.post('/usulan-hpp/:id/putuskan', async (req, res) =>
     res.json(await transaksi(pool, (kon) => hpp.putuskanUsulanHpp(kon, { id: req.params.id, setuju: req.body?.setuju }, req.admin.id))),
   );
+
+  r.get('/supplier', async (_req, res) => res.json(await masukPusat.daftarSupplier(pool)));
+  r.post('/barang-masuk', async (req, res) =>
+    res.status(201).json(await transaksi(pool, (kon) => masukPusat.kirimBarangMasuk(kon, req.body ?? {}, req.admin.id))),
+  );
+  r.get('/barang-masuk', async (req, res) => res.json(await masukPusat.daftarBarangMasukPusat(pool, req.query)));
 
   r.get('/ringkasan', async (req, res) => res.json(await pusat.ringkasan(pool, req.query)));
   r.get('/penjualan-harian', async (req, res) => res.json(await pusat.penjualanHarian(pool, req.query)));

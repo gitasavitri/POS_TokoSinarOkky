@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:pos_core/pos_core.dart';
 
 import '../database.dart';
+import 'barang_masuk_repo.dart';
 import 'harga_repo.dart';
 import 'pengaturan_repo.dart';
 
@@ -161,6 +162,8 @@ class SinkronRepo {
         return true;
       case 'usulan_hpp':
         return _terapkanUsulanHpp(b, cabangId);
+      case 'perintah_barang_masuk':
+        return BarangMasukRepo(_db).terapkanPerintahPusat(b, cabangId);
       default:
         return false;
     }

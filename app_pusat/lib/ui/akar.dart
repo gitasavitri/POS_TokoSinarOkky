@@ -6,6 +6,7 @@ import 'package:pos_ui/pos_ui.dart';
 import '../data/model.dart';
 import '../layanan/sesi.dart';
 import 'halaman/barang.dart';
+import 'halaman/barang_masuk.dart';
 import 'halaman/karyawan.dart';
 import 'halaman/log.dart';
 import 'halaman/persetujuan.dart';
@@ -233,6 +234,7 @@ enum MenuPusat {
   ringkasan('Ringkasan semua toko', Icons.space_dashboard, GrupPusat.penjualan, Warna.utama, Color(0xFFDCEBFC)),
   transaksi('Transaksi', Icons.receipt_long, GrupPusat.penjualan, Warna.hijauIkon, Warna.hijauIkonMuda),
   barang('Barang & harga', Icons.sell, GrupPusat.barang, Warna.coklat, Warna.coklatMuda),
+  barangMasuk('Barang masuk dari pusat', Icons.move_to_inbox, GrupPusat.barang, Warna.utama, Color(0xFFDCEBFC)),
   persetujuan('Persetujuan harga', Icons.price_check, GrupPusat.barang, Warna.merah, Color(0xFFFBE4E1)),
   stok('Stok per toko', Icons.inventory, GrupPusat.barang, Warna.hijauIkon, Warna.hijauIkonMuda),
   toko('Toko & perangkat', Icons.storefront, GrupPusat.toko, Warna.ungu, Warna.unguMuda),
@@ -272,6 +274,7 @@ class _HalamanUtamaState extends State<HalamanUtama> {
       MenuPusat.ringkasan => const IsiRingkasan(),
       MenuPusat.transaksi => const IsiTransaksi(),
       MenuPusat.barang => const IsiBarang(),
+      MenuPusat.barangMasuk => const IsiBarangMasuk(),
       MenuPusat.persetujuan => const IsiPersetujuan(),
       MenuPusat.stok => const IsiStok(),
       MenuPusat.toko => const IsiToko(),

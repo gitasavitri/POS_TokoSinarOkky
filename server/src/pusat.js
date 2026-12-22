@@ -392,15 +392,28 @@ export async function daftarTransaksi(kon, q) {
 export async function stokCabang(kon, q) {
   wajib(adalahUuid(q.cabang_id), 'Pilih cabang');
   const k = `%${String(q.kata ?? '').trim()}%`;
-  return pilih(
+  const baris = await pilih(
     kon,
     'SELECT b.id, b.barcode, b.nama, b.satuan, bc.stok_minimum, bc.aktif,' +
       ' (SELECT IFNULL(SUM(m.jumlah), 0) FROM mutasi_stok m WHERE m.cabang_id = bc.cabang_id AND m.barang_id = b.id) AS stok,' +
-      ' (SELECT h.hpp FROM hpp_barang h WHERE h.cabang_id = bc.cabang_id AND h.barang_id = b.id ORDER BY h.created_at DESC LIMIT 1) AS hpp' +
+      ' (SELECT h.hpp FROM hpp_barang h WHERE h.cabang_id = bc.cabang_id AND h.barang_id = b.id ORDER BY h.created_at DESC LIMIT 1) AS hpp,' +
+      ' (SELECT hj.harga FROM harga_jual hj WHERE hj.barang_id = b.id AND (hj.cabang_id = bc.cabang_id OR hj.cabang_id IS NULL) ORDER BY hj.berlaku_mulai DESC LIMIT 1) AS harga_eceran,' +
+      ' (SELECT hj.id FROM harga_jual hj WHERE hj.barang_id = b.id AND (hj.cabang_id = bc.cabang_id OR hj.cabang_id IS NULL) ORDER BY hj.berlaku_mulai DESC LIMIT 1) AS harga_jual_id' +
       ' FROM barang_cabang bc JOIN barang b ON b.id = bc.barang_id WHERE bc.cabang_id = ? AND (b.nama LIKE ? OR b.barcode LIKE ?)' +
       ' ORDER BY b.nama LIMIT 2000',
     [q.cabang_id, k, k],
   );
+  // Tingkat grosir dari versi harga yang berlaku (dipakai form Barang masuk dari pusat).
+  const ids = [...new Set(baris.map((b) => b.harga_jual_id).filter(Boolean))];
+  const grosir = new Map();
+  if (ids.length > 0) {
+    const g = await pilih(kon, `SELECT harga_jual_id, min_qty, harga FROM harga_grosir WHERE harga_jual_id IN (${ids.map(() => '?').join(',')}) ORDER BY min_qty`, ids);
+    for (const x of g) {
+      if (!grosir.has(x.harga_jual_id)) grosir.set(x.harga_jual_id, []);
+      grosir.get(x.harga_jual_id).push({ min_qty: Number(x.min_qty), harga: Number(x.harga) });
+    }
+  }
+  return baris.map(({ harga_jual_id, ...b }) => ({ ...b, grosir: grosir.get(harga_jual_id) ?? [] }));
 }
 
 export async function daftarKaryawan(kon, q) {

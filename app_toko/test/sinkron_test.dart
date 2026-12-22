@@ -250,6 +250,69 @@ void main() {
       expect(ulang.diterapkan, 0, reason: 'kiriman ulang dengan id sama diabaikan');
     });
 
+    Map<String, Object?> perintah(Toko tk, String barangId, {int jumlah = 12, int hpp = 17000, int harga = 18000, String faktur = 'SJ-PUSAT-1', String? id}) => {
+          'id': id ?? buatId(),
+          'cabang_id': tk.cabang.id,
+          'supplier_nama': 'Toko Utama',
+          'no_faktur': faktur,
+          'item_json': jsonEncode([
+            {'barang_id': barangId, 'jumlah': jumlah, 'hpp': hpp, 'harga_jual': harga, 'grosir': [{'min_qty': 10, 'harga': 17500}]},
+          ]),
+          'dibuat_oleh': tk.admin.id,
+          'status': 'menunggu',
+          'pesan': null,
+          'barang_masuk_id': null,
+          'created_at': '2026-12-22T03:00:00Z',
+          'diterapkan_pada': null,
+        };
+
+    test('barang masuk dari pusat: stok bertambah, HPP rata-rata memakai stok toko ini, harga berlaku, status dikirim balik', () async {
+      var sekarang = DateTime.utc(2026, 12, 22, 3);
+      final tk = await Toko.baru('A01', jam: () => sekarang);
+      final id = tk.barangMasukDanJual(); // stok 50 - 12 = 38, HPP 16.200
+      expect(tk.katalog.stok(id, tk.cabang.id), 38);
+      sekarang = sekarang.add(const Duration(hours: 1));
+      final p = perintah(tk, id);
+      final h = tk.sinkron.terapkan([ubahan('perintah_barang_masuk', p)], kursorBaru: 5, cabangId: tk.cabang.id);
+      expect(h.diterapkan, 1);
+      expect(h.masalah, isEmpty);
+      expect(tk.katalog.stok(id, tk.cabang.id), 50);
+      expect(tk.katalog.detail(id, tk.cabang.id)!.hpp, ((38 * 16200 + 12 * 17000) / 50).round(), reason: 'rata-rata tertimbang dari stok toko ini');
+      expect(tk.katalog.detail(id, tk.cabang.id)!.harga!.eceran, 18000, reason: 'Admin pusat: harga langsung berlaku');
+      final r = tk.db.satu('SELECT * FROM perintah_barang_masuk WHERE id = ?', [p['id']])!;
+      expect(r['status'], 'diterapkan');
+      expect(r['barang_masuk_id'], isNotNull);
+      final bm = tk.db.satu('SELECT * FROM barang_masuk WHERE id = ?', [r['barang_masuk_id']])!;
+      expect(bm['status'], 'terkirim');
+      expect(bm['no_faktur'], 'SJ-PUSAT-1');
+      expect(bm['dibuat_oleh'], tk.admin.id);
+      final kirim = tk.sinkron.antrean(batas: 500);
+      expect(kirim.any((x) => x.tabel == 'perintah_barang_masuk' && jsonDecode(x.payload)['status'] == 'diterapkan'), isTrue, reason: 'status dikirim balik ke pusat');
+      expect(kirim.any((x) => x.tabel == 'mutasi_stok'), isTrue, reason: 'stok masuk ikut dikirim ke pusat');
+
+      final ulang = tk.sinkron.terapkan([ubahan('perintah_barang_masuk', p)], kursorBaru: 6, cabangId: tk.cabang.id);
+      expect(ulang.diterapkan, 0, reason: 'perintah yang sama tidak diterapkan dua kali');
+      expect(tk.katalog.stok(id, tk.cabang.id), 50);
+      expect(() => tk.db.jalankan("UPDATE perintah_barang_masuk SET status = 'gagal' WHERE id = ?", [p['id']]), throwsA(anything), reason: 'sudah diterapkan, tidak bisa diubah');
+      expect(() => tk.db.jalankan('DELETE FROM perintah_barang_masuk WHERE id = ?', [p['id']]), throwsA(anything));
+    });
+
+    test('barang masuk dari pusat yang gagal: tidak ada perubahan stok, status gagal + alasan; perintah toko lain diabaikan', () async {
+      final tk = await Toko.baru('A01');
+      final id = tk.barangMasukDanJual();
+      final stokAwal = tk.katalog.stok(id, tk.cabang.id);
+      final salah = perintah(tk, buatId());
+      final lain = perintah(tk, id)..['cabang_id'] = buatId();
+      final h = tk.sinkron.terapkan([ubahan('perintah_barang_masuk', salah), ubahan('perintah_barang_masuk', lain)], kursorBaru: 7, cabangId: tk.cabang.id);
+      expect(h.diterapkan, 1, reason: 'perintah untuk toko lain diabaikan');
+      final r = tk.db.satu('SELECT * FROM perintah_barang_masuk WHERE id = ?', [salah['id']])!;
+      expect(r['status'], 'gagal');
+      expect(r['pesan'], contains('belum sampai'));
+      expect(r['barang_masuk_id'], isNull);
+      expect(tk.katalog.stok(id, tk.cabang.id), stokAwal);
+      expect(tk.db.satu('SELECT 1 FROM barang_masuk WHERE no_faktur = ?', ['SJ-PUSAT-1']), isNull, reason: 'tidak ada barang masuk setengah jadi');
+    });
+
     test('usulan HPP kasir disetujui Admin pusat: HPP baru berlaku, usulan ikut diputuskan, tidak masuk outbox', () async {
       final tk = await Toko.baru('A01');
       final id = tk.barangMasukDanJual();

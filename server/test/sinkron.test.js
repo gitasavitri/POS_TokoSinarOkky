@@ -520,4 +520,59 @@ describe('Server Pusat', { skip: lewati }, () => {
     assert.equal(tanpaPilihan.status, 400);
     assert.equal((await minta('POST', '/api/pusat/usulan-hpp/bukan-uuid/putuskan', { token: tokenAdmin, isi: { setuju: true } })).status, 400);
   });
+
+  test('barang masuk dari pusat: perintah sampai ke toko; isi dicek; status balik dari toko; setelah diterapkan tidak berubah', async () => {
+    const { kursor } = await ambil('A');
+    const isi = (ubah = {}) => ({
+      cabang_id: A.cabang.id,
+      supplier_nama: 'Toko Utama',
+      no_faktur: 'SJ-001',
+      item: [{ barang_id: A.barang.id, jumlah: 12, hpp: 16500, harga_jual: 18000, grosir: [{ min_qty: 10, harga: 17500 }] }],
+      ...ubah,
+    });
+    assert.equal((await minta('POST', '/api/pusat/barang-masuk', { isi: isi() })).status, 401);
+    const tanpaFaktur = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi({ no_faktur: ' ' }) });
+    assert.equal(tanpaFaktur.status, 400);
+    const kosong = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi({ item: [] }) });
+    assert.equal(kosong.status, 400);
+    const rugi = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi({ item: [{ barang_id: A.barang.id, jumlah: 1, hpp: 18000, harga_jual: 18000, grosir: [] }] }) });
+    assert.equal(rugi.status, 400);
+    assert.match(rugi.isi.galat, /lebih besar dari HPP/);
+    const kembar = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi({ item: [isi().item[0], isi().item[0]] }) });
+    assert.equal(kembar.status, 400);
+    const bukanToko = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi({ cabang_id: crypto.randomUUID() }) });
+    assert.equal(bukanToko.status, 404);
+
+    const ok = await minta('POST', '/api/pusat/barang-masuk', { token: tokenAdmin, isi: isi() });
+    assert.equal(ok.status, 201, JSON.stringify(ok.isi));
+    const daftar = await minta('GET', '/api/pusat/barang-masuk?status=menunggu', { token: tokenAdmin });
+    const baris = daftar.isi.find((x) => x.id === ok.isi.id);
+    assert.equal(baris.status, 'menunggu');
+    assert.equal(baris.item[0].nama, 'Gula Pasir Premium 1 kg');
+    assert.equal(baris.item[0].jumlah, 12);
+
+    const p = await ambil('A', kursor);
+    const tarik = p.perubahan.find((x) => x.tabel === 'perintah_barang_masuk' && x.baris.id === ok.isi.id);
+    assert.equal(tarik?.baris.status, 'menunggu', 'perintah sampai ke PC toko');
+    assert.equal((await ambil('B', 0)).perubahan.some((x) => x.tabel === 'perintah_barang_masuk' && x.baris.id === ok.isi.id), false, 'toko lain tidak menerimanya');
+
+    // Toko B tidak boleh mengubah status perintah milik toko A.
+    const curang = await minta('POST', '/api/sinkron/kirim', { token: perangkat.B.token, isi: { item: [item('perintah_barang_masuk', { ...tarik.baris, status: 'diterapkan' })] } });
+    assert.equal(curang.isi.diterima.length, 0);
+
+    // Toko A menerapkan, lalu melaporkan.
+    const lapor = { ...tarik.baris, status: 'diterapkan', barang_masuk_id: crypto.randomUUID(), diterapkan_pada: '2026-12-22T10:00:00Z' };
+    const kirim = await minta('POST', '/api/sinkron/kirim', { token: perangkat.A.token, isi: { item: [item('perintah_barang_masuk', lapor)] } });
+    assert.equal(kirim.isi.diterima.length, 1, JSON.stringify(kirim.isi));
+    const sesudah = (await minta('GET', '/api/pusat/barang-masuk', { token: tokenAdmin })).isi.find((x) => x.id === ok.isi.id);
+    assert.equal(sesudah.status, 'diterapkan');
+    // Status sudah final: laporan kedua tidak mengubahnya.
+    await minta('POST', '/api/sinkron/kirim', { token: perangkat.A.token, isi: { item: [item('perintah_barang_masuk', { ...lapor, status: 'gagal', pesan: 'x' })] } });
+    const akhir = (await minta('GET', '/api/pusat/barang-masuk', { token: tokenAdmin })).isi.find((x) => x.id === ok.isi.id);
+    assert.equal(akhir.status, 'diterapkan');
+
+    const stok = (await minta('GET', `/api/pusat/stok?cabang_id=${A.cabang.id}`, { token: tokenAdmin })).isi.find((x) => x.id === A.barang.id);
+    assert.ok(Number(stok.harga_eceran) > 0 && Array.isArray(stok.grosir), 'stok pusat membawa harga eceran dan grosir untuk form');
+    assert.equal((await minta('GET', '/api/pusat/supplier', { token: tokenAdmin })).status, 200);
+  });
 });

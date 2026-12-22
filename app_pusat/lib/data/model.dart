@@ -206,7 +206,18 @@ class Terlaris {
 }
 
 class StokBarang {
-  const StokBarang({required this.id, required this.nama, required this.barcode, required this.satuan, required this.stok, required this.stokMinimum, required this.hpp, required this.aktif});
+  const StokBarang({
+    required this.id,
+    required this.nama,
+    required this.barcode,
+    required this.satuan,
+    required this.stok,
+    required this.stokMinimum,
+    required this.hpp,
+    required this.aktif,
+    this.hargaEceran,
+    this.grosir = const [],
+  });
   factory StokBarang.dariJson(Map<String, Object?> j) => StokBarang(
         id: j['id']! as String,
         nama: j['nama']! as String,
@@ -216,12 +227,18 @@ class StokBarang {
         stokMinimum: _int(j['stok_minimum']),
         hpp: j['hpp'] == null ? null : _int(j['hpp']),
         aktif: _bool(j['aktif']),
+        hargaEceran: j['harga_eceran'] == null ? null : _int(j['harga_eceran']),
+        grosir: [
+          for (final g in (j['grosir'] as List<Object?>? ?? const []).cast<Map<String, Object?>>()) TingkatGrosir(minQty: _int(g['min_qty']), harga: _int(g['harga'])),
+        ],
       );
   final String id;
   final String nama;
   final String? barcode;
   final String satuan;
   final int stok;
+  final int? hargaEceran;
+  final List<TingkatGrosir> grosir;
   final int stokMinimum;
   final int? hpp;
   final bool aktif;
@@ -419,4 +436,86 @@ class UsulanHppPusat {
   bool get menunggu => status == statusUsulanMenunggu;
   String? get peringatan => peringatanHppBaru(hppBaru: hppBaru, hargaEceran: hargaEceran);
   String get namaPemutus => diputuskanDi == 'pusat' ? 'Admin pusat' : (pemutus ?? '-');
+}
+
+class SupplierPusat {
+  const SupplierPusat({required this.nama, required this.tokoUtama});
+  factory SupplierPusat.dariJson(Map<String, Object?> j) => SupplierPusat(nama: j['nama']! as String, tokoUtama: j['jenis'] == 'toko_utama');
+  final String nama;
+  final bool tokoUtama;
+}
+
+/// Satu barang dalam barang masuk yang dikirim dari pusat.
+class ItemMasukPusat {
+  const ItemMasukPusat({required this.barangId, required this.nama, required this.satuan, required this.jumlah, required this.hpp, required this.hargaJual, required this.grosir});
+  factory ItemMasukPusat.dariJson(Map<String, Object?> j) => ItemMasukPusat(
+        barangId: j['barang_id']! as String,
+        nama: (j['nama'] as String?) ?? '-',
+        satuan: (j['satuan'] as String?) ?? '',
+        jumlah: _int(j['jumlah']),
+        hpp: _int(j['hpp']),
+        hargaJual: _int(j['harga_jual']),
+        grosir: [
+          for (final g in (j['grosir'] as List<Object?>? ?? const []).cast<Map<String, Object?>>()) TingkatGrosir(minQty: _int(g['min_qty']), harga: _int(g['harga'])),
+        ],
+      );
+  final String barangId;
+  final String nama;
+  final String satuan;
+  final int jumlah;
+  final int hpp;
+  final int hargaJual;
+  final List<TingkatGrosir> grosir;
+
+  Map<String, Object?> keJson() => {
+        'barang_id': barangId,
+        'jumlah': jumlah,
+        'hpp': hpp,
+        'harga_jual': hargaJual,
+        'grosir': [for (final g in grosir) {'min_qty': g.minQty, 'harga': g.harga}],
+      };
+}
+
+/// Barang masuk yang dikirim dari pusat ke satu toko. Status: menunggu (toko belum menerapkan), diterapkan, gagal.
+class BarangMasukPusat {
+  const BarangMasukPusat({
+    required this.id,
+    required this.kodeCabang,
+    required this.namaCabang,
+    required this.supplier,
+    required this.noFaktur,
+    required this.item,
+    required this.status,
+    required this.dibuat,
+    this.pesan,
+    this.diterapkanPada,
+  });
+  factory BarangMasukPusat.dariJson(Map<String, Object?> j) => BarangMasukPusat(
+        id: j['id']! as String,
+        kodeCabang: j['cabang_kode']! as String,
+        namaCabang: j['cabang_nama']! as String,
+        supplier: j['supplier_nama']! as String,
+        noFaktur: j['no_faktur']! as String,
+        item: [for (final x in (j['item'] as List<Object?>).cast<Map<String, Object?>>()) ItemMasukPusat.dariJson(x)],
+        status: j['status']! as String,
+        pesan: j['pesan'] as String?,
+        dibuat: _waktu(j['created_at'])!,
+        diterapkanPada: _waktu(j['diterapkan_pada']),
+      );
+  final String id;
+  final String kodeCabang;
+  final String namaCabang;
+  final String supplier;
+  final String noFaktur;
+  final List<ItemMasukPusat> item;
+  final String status;
+  final String? pesan;
+  final DateTime dibuat;
+  final DateTime? diterapkanPada;
+
+  String get labelStatus => switch (status) {
+        'diterapkan' => 'Sudah diterapkan',
+        'gagal' => 'Gagal',
+        _ => 'Menunggu toko',
+      };
 }

@@ -31,6 +31,29 @@ class ApiPalsu implements ApiPusat {
 
   final usulanContoh = <UsulanHargaPusat>[];
   final usulanHppContoh = <UsulanHppPusat>[];
+  final barangMasukDikirim = <({String cabangId, String supplier, String faktur, List<ItemMasukPusat> item})>[];
+  final barangMasukContoh = <BarangMasukPusat>[];
+
+  @override
+  Future<List<SupplierPusat>> supplier() => _jawab(const [SupplierPusat(nama: 'Toko Utama', tokoUtama: true), SupplierPusat(nama: 'CV Contoh Jaya', tokoUtama: false)]);
+
+  @override
+  Future<void> kirimBarangMasuk({required String cabangId, required String supplierNama, required String noFaktur, required List<ItemMasukPusat> item}) async {
+    if (sesiHabis) throw const GalatServer('Sesi berakhir, silakan masuk lagi', status: 401);
+    barangMasukDikirim.add((cabangId: cabangId, supplier: supplierNama, faktur: noFaktur, item: item));
+    barangMasukContoh.insert(
+      0,
+      BarangMasukPusat(
+        id: 'm${barangMasukContoh.length}', kodeCabang: 'A01', namaCabang: 'Contoh Satu', supplier: supplierNama, noFaktur: noFaktur, item: item, status: 'menunggu', dibuat: sekarang,
+      ),
+    );
+  }
+
+  @override
+  Future<List<BarangMasukPusat>> barangMasukPusat({String? status}) => _jawab([
+        for (final m in barangMasukContoh)
+          if (status == null || m.status == status) m,
+      ]);
   final hppDiubah = <({String cabangId, String barangId, int hppBaru})>[];
   final keputusanHpp = <({String id, bool setuju})>[];
 
@@ -175,7 +198,7 @@ class ApiPalsu implements ApiPusat {
 
   @override
   Future<List<StokBarang>> stok(String cabangId, {String kata = ''}) => _jawab(const [
-        StokBarang(id: 'b1', nama: 'Gula Pasir 1 kg', barcode: '8990001', satuan: 'pak', stok: 38, stokMinimum: 10, hpp: 16200, aktif: true),
+        StokBarang(id: 'b1', nama: 'Gula Pasir 1 kg', barcode: '8990001', satuan: 'pak', stok: 38, stokMinimum: 10, hpp: 16200, aktif: true, hargaEceran: 17500, grosir: [TingkatGrosir(minQty: 10, harga: 17000)]),
         StokBarang(id: 'b2', nama: 'Minyak Goreng 2 L', barcode: '8990002', satuan: 'pcs', stok: 2, stokMinimum: 5, hpp: 33000, aktif: true),
         StokBarang(id: 'b3', nama: 'Sabun Mandi 85 g', barcode: '8990003', satuan: 'pcs', stok: 0, stokMinimum: 0, hpp: 3100, aktif: true),
       ]);

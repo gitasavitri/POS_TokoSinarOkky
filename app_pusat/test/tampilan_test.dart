@@ -325,6 +325,57 @@ void main() {
     await sesi.keluar();
   });
 
+  testWidgets('Barang masuk dari pusat: pilih toko, isi seperti di kasir, salah isian tidak terkirim; yang benar terkirim dengan status menunggu toko', (t) async {
+    final (sesi, api) = await _pasang(t);
+    await t.tap(_ubin(MenuPusat.barangMasuk));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Toko tujuan'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('faktur-0')), 'SJ-100');
+    await t.enterText(find.byKey(const ValueKey('cari-barang-masuk')), 'gula');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    await t.tap(find.byKey(const ValueKey('hasil-b1')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Stok sekarang 38 pak'), findsOneWidget, reason: 'stok dan HPP toko tujuan tampil');
+    expect(find.textContaining('HPP Rp'), findsWidgets);
+
+    // Kosong: tidak terkirim.
+    await t.ensureVisible(find.byKey(const ValueKey('kirim-ke-toko')));
+    await t.tap(find.byKey(const ValueKey('kirim-ke-toko')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Jumlah masuk harus lebih dari 0'), findsWidgets);
+    expect(api.barangMasukDikirim, isEmpty);
+
+    await t.enterText(find.byKey(const ValueKey('jumlah-b1')), '12');
+    await t.enterText(find.byKey(const ValueKey('hpp-b1')), '20000');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Harga jual harus lebih besar dari HPP'), findsWidgets, reason: 'HPP 20.000 ≥ harga jual 17.500');
+    await t.tap(find.byKey(const ValueKey('kirim-ke-toko')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(api.barangMasukDikirim, isEmpty);
+
+    await t.enterText(find.byKey(const ValueKey('hpp-b1')), '16800');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('stok jadi 50 pak, HPP jadi Rp 16.344'), findsOneWidget, reason: '(38×16.200 + 12×16.800) / 50');
+    await _foto(t, '53-barang-masuk-pusat');
+    await t.tap(find.byKey(const ValueKey('kirim-ke-toko')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Kirim ke toko').last);
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    final k = api.barangMasukDikirim.single;
+    expect((k.cabangId, k.supplier, k.faktur), ('c1', 'Toko Utama', 'SJ-100'));
+    expect((k.item.single.barangId, k.item.single.jumlah, k.item.single.hpp, k.item.single.hargaJual), ('b1', 12, 16800, 17500));
+    expect(k.item.single.grosir.single.minQty, 10, reason: 'grosir yang berlaku ikut terkirim');
+    expect(find.text('Menunggu toko'), findsOneWidget);
+    await sesi.keluar();
+  });
+
   testWidgets('sesi habis di server → kembali ke layar masuk dengan pesan', (t) async {
     final (sesi, api) = await _pasang(t);
     api.sesiHabis = true;

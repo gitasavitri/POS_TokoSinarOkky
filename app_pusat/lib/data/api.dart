@@ -47,6 +47,13 @@ abstract class ApiPusat {
   /// Usulan HPP dari kasir. [status] null = semua.
   Future<List<UsulanHppPusat>> usulanHpp({String? status});
   Future<void> putuskanUsulanHpp(String id, {required bool setuju});
+
+  /// Barang masuk dari pusat ke satu toko. PC toko yang menerapkannya (stok, HPP rata-rata, harga) saat sinkron.
+  Future<List<SupplierPusat>> supplier();
+  Future<void> kirimBarangMasuk({required String cabangId, required String supplierNama, required String noFaktur, required List<ItemMasukPusat> item});
+
+  /// Status barang masuk yang pernah dikirim dari pusat. [status] null = semua.
+  Future<List<BarangMasukPusat>> barangMasukPusat({String? status});
 }
 
 /// Implementasi sungguhan lewat HTTPS.
@@ -187,6 +194,23 @@ class ApiHttp implements ApiPusat {
   @override
   Future<void> putuskanUsulanHpp(String id, {required bool setuju}) =>
       _minta('POST', '/api/pusat/usulan-hpp/$id/putuskan', isi: {'setuju': setuju});
+
+  @override
+  Future<List<SupplierPusat>> supplier() async => [for (final j in await _daftar('/api/pusat/supplier')) SupplierPusat.dariJson(j)];
+
+  @override
+  Future<void> kirimBarangMasuk({required String cabangId, required String supplierNama, required String noFaktur, required List<ItemMasukPusat> item}) =>
+      _minta('POST', '/api/pusat/barang-masuk', isi: {
+        'cabang_id': cabangId,
+        'supplier_nama': supplierNama,
+        'no_faktur': noFaktur,
+        'item': [for (final i in item) i.keJson()],
+      });
+
+  @override
+  Future<List<BarangMasukPusat>> barangMasukPusat({String? status}) async => [
+        for (final j in await _daftar('/api/pusat/barang-masuk', {'status': ?status})) BarangMasukPusat.dariJson(j),
+      ];
 
   @override
   Future<List<BarangKembar>> barangKembar() async => [
