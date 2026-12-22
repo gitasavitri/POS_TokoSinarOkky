@@ -487,7 +487,7 @@ describe('Server Pusat', { skip: lewati }, () => {
     const daftar = await minta('GET', '/api/pusat/usulan-hpp?status=menunggu', { token: tokenAdmin });
     assert.equal(daftar.status, 200);
     const baris = daftar.isi.find((x) => x.id === u1.id);
-    assert.equal(baris.barang_nama, 'Gula Pasir 1 kg');
+    assert.equal(baris.barang_nama, 'Gula Pasir Premium 1 kg');
     assert.equal(baris.peminta_nama, 'Kasir Contoh');
     assert.equal(Number(baris.harga_eceran), 17500);
     assert.equal((await minta('GET', '/api/pusat/usulan-hpp')).status, 401);
