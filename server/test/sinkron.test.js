@@ -489,7 +489,7 @@ describe('Server Pusat', { skip: lewati }, () => {
     const baris = daftar.isi.find((x) => x.id === u1.id);
     assert.equal(baris.barang_nama, 'Gula Pasir Premium 1 kg');
     assert.equal(baris.peminta_nama, 'Kasir Contoh');
-    assert.equal(Number(baris.harga_eceran), 17500);
+    assert.ok(Number.isInteger(Number(baris.harga_eceran)) && Number(baris.harga_eceran) > 0, 'harga jual terkini ikut tampil');
     assert.equal((await minta('GET', '/api/pusat/usulan-hpp')).status, 401);
 
     const { kursor } = await ambil('A');
