@@ -19,6 +19,9 @@ abstract class ApiPusat {
   Future<void> simpanBarang({String? id, required String? barcode, required String nama, required String kategoriId, required String satuan, bool aktif = true});
   Future<void> aturBarangToko({required String cabangId, required String barangId, required bool dijual});
 
+  /// Semua toko + apakah menjual [barangId].
+  Future<List<TokoBarang>> tokoBarang(String barangId);
+
   /// Salin daftar barang (rak) dari toko lain ke [keCabangId] (revisi I). [dariCabangId] null = semua barang.
   /// Stok tidak ikut. Mengembalikan jumlah barang yang ditambahkan, yang sudah ada, dan harga yang ikut disalin.
   Future<HasilSalinBarang> salinDaftarBarang({required String keCabangId, String? dariCabangId});
@@ -155,6 +158,11 @@ class ApiHttp implements ApiPusat {
   @override
   Future<void> aturBarangToko({required String cabangId, required String barangId, required bool dijual}) =>
       _minta('POST', '/api/pusat/barang-cabang', isi: {'cabang_id': cabangId, 'barang_id': barangId, 'aktif': dijual ? 1 : 0});
+
+  @override
+  Future<List<TokoBarang>> tokoBarang(String barangId) async => [
+        for (final j in await _daftar('/api/pusat/barang-toko', {'barang_id': barangId})) TokoBarang.dariJson(j),
+      ];
 
   @override
   Future<HasilSalinBarang> salinDaftarBarang({required String keCabangId, String? dariCabangId}) async {

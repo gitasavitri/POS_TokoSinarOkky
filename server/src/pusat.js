@@ -125,6 +125,17 @@ export async function simpanBarang(kon, data, olehId) {
   return { id };
 }
 
+/** Toko mana saja yang menjual satu barang: semua toko, dijual = 1 / 0 / null (belum pernah ada di toko itu). */
+export async function tokoBarang(kon, q) {
+  wajib(adalahUuid(q.barang_id), 'Pilih barang');
+  wajib(await satu(kon, 'SELECT 1 AS ada FROM barang WHERE id = ?', [q.barang_id]), 'Barang tidak ditemukan', 404);
+  return pilih(
+    kon,
+    'SELECT c.id AS cabang_id, c.kode, c.nama, bc.aktif FROM cabang c LEFT JOIN barang_cabang bc ON bc.cabang_id = c.id AND bc.barang_id = ? ORDER BY c.kode',
+    [q.barang_id],
+  );
+}
+
 /** Atur barang dijual / tidak di sebuah toko. */
 export async function aturBarangCabang(kon, { cabang_id, barang_id, aktif = 1, stok_minimum }, olehId) {
   wajib(adalahUuid(cabang_id) && adalahUuid(barang_id), 'cabang_id dan barang_id wajib');

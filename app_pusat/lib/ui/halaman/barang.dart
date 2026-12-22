@@ -63,7 +63,7 @@ class _IsiBarangState extends State<IsiBarang> {
                     ? const Padding(padding: EdgeInsets.all(20), child: Text('Tidak ada barang.', style: TextStyle(fontSize: 17, color: Warna.teksPudar)))
                     : TabelSederhana(
                         kolom: const ['Barang', 'Kategori', 'Harga pusat', 'Grosir', 'HPP tertinggi', 'Stok semua toko', ''],
-                        lebar: const [6, 3, 3, 4, 3, 3, 2],
+                        lebar: const [6, 3, 3, 4, 3, 3, 3],
                         rataKanan: const {2, 4, 5},
                         onTap: (i) async {
                           if (await dialogHarga(context, daftar[i])) _segarkan();
@@ -85,13 +85,24 @@ class _IsiBarangState extends State<IsiBarang> {
                               ),
                               Text(b.hppTertinggi == null ? '-' : formatRupiah(b.hppTertinggi!), style: gayaSel),
                               Text('${formatAngka(b.stokTotal)} ${b.satuan}', style: gayaSel),
-                              IconButton(
-                                tooltip: 'Ubah data barang',
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () async {
-                                  if (await dialogBarang(context, b)) _segarkan();
-                                },
-                              ),
+                              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                                OutlinedButton(
+                                  key: ValueKey('toko-barang-${b.id}'),
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size(48, 44)),
+                                  onPressed: () async {
+                                    await showDialog<void>(context: context, builder: (_) => _DialogTokoBarang(barang: b, sesi: context.sesi));
+                                    _segarkan();
+                                  },
+                                  child: Text('${b.jumlahToko} toko'),
+                                ),
+                                IconButton(
+                                  tooltip: 'Ubah data barang',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () async {
+                                    if (await dialogBarang(context, b)) _segarkan();
+                                  },
+                                ),
+                              ]),
                             ],
                         ],
                       ),
@@ -367,3 +378,70 @@ Future<void> _dialogKembar(BuildContext context) => showDialog<void>(
         actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Tutup'))],
       ),
     );
+
+/// Pilih toko mana yang menjual barang ini. Barang yang tidak dijual dihilangkan dari kasir toko itu; stok, harga, dan riwayat tetap.
+class _DialogTokoBarang extends StatefulWidget {
+  const _DialogTokoBarang({required this.barang, required this.sesi});
+  final BarangPusat barang;
+  final Sesi sesi;
+  @override
+  State<_DialogTokoBarang> createState() => _DialogTokoBarangState();
+}
+
+class _DialogTokoBarangState extends State<_DialogTokoBarang> {
+  late Future<List<TokoBarang>> _f = widget.sesi.pakai((api) => api.tokoBarang(widget.barang.id));
+  String? _galat;
+  String? _sibuk;
+
+  Future<void> _atur(TokoBarang t, bool dijual) async {
+    setState(() {
+      _sibuk = t.cabangId;
+      _galat = null;
+    });
+    try {
+      await widget.sesi.pakai((api) => api.aturBarangToko(cabangId: t.cabangId, barangId: widget.barang.id, dijual: dijual));
+      if (mounted) {
+        final baru = widget.sesi.pakai((api) => api.tokoBarang(widget.barang.id));
+        setState(() {
+          _f = baru;
+        });
+      }
+    } on GalatServer catch (e) {
+      if (mounted) setState(() => _galat = e.pesan);
+    } finally {
+      if (mounted) setState(() => _sibuk = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Dijual di toko mana: ${widget.barang.nama}', style: const TextStyle(fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 520,
+          child: FutureBuilder<List<TokoBarang>>(
+            future: _f,
+            builder: (context, s) {
+              if (s.hasError) return KotakPesan('Gagal memuat: ${pesanGalat(s.error!)}', jenis: JenisPesan.galat);
+              if (!s.hasData) return const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()));
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text(
+                  'Yang dimatikan hilang dari kasir dan pencarian toko itu. Stok, harga, dan riwayat penjualannya tetap tersimpan. Sampai ke PC toko otomatis (±1 menit).',
+                  style: TextStyle(fontSize: 15, color: Warna.teksPudar),
+                ),
+                const SizedBox(height: 8),
+                for (final t in s.data!)
+                  SwitchListTile(
+                    key: ValueKey('dijual-${t.cabangId}'),
+                    title: Text('${t.kode} · ${t.nama}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    subtitle: Text(t.dijual ? 'Dijual' : (t.pernahAda ? 'Tidak dijual' : 'Belum pernah ada di toko ini')),
+                    value: t.dijual,
+                    onChanged: _sibuk != null ? null : (v) => _atur(t, v),
+                  ),
+                if (_galat != null) ...[const SizedBox(height: 8), KotakPesan(_galat!, jenis: JenisPesan.galat)],
+              ]);
+            },
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Selesai'))],
+      );
+}

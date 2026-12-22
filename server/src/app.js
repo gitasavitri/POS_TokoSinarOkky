@@ -97,6 +97,7 @@ export function buatApp(pool, { trustProxy = false, catatGalat = console.error, 
   r.get('/barang', async (req, res) => res.json(await pusat.daftarBarang(pool, req.query)));
   r.post('/barang', async (req, res) => res.json(await transaksi(pool, (kon) => pusat.simpanBarang(kon, req.body ?? {}, req.admin.id))));
   r.get('/barang-ganda', async (_req, res) => res.json(await pusat.barangGanda(pool)));
+  r.get('/barang-toko', async (req, res) => res.json(await pusat.tokoBarang(pool, req.query)));
   r.post('/barang-cabang', async (req, res) => {
     await transaksi(pool, (kon) => pusat.aturBarangCabang(kon, req.body ?? {}, req.admin.id));
     res.json({ ok: true });

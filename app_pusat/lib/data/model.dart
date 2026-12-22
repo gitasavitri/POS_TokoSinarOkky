@@ -438,6 +438,23 @@ class UsulanHppPusat {
   String get namaPemutus => diputuskanDi == 'pusat' ? 'Admin pusat' : (pemutus ?? '-');
 }
 
+/// Satu toko dan apakah toko itu menjual suatu barang. [dijual] null = barang belum pernah ada di toko itu.
+class TokoBarang {
+  const TokoBarang({required this.cabangId, required this.kode, required this.nama, required this.dijual, required this.pernahAda});
+  factory TokoBarang.dariJson(Map<String, Object?> j) => TokoBarang(
+        cabangId: j['cabang_id']! as String,
+        kode: j['kode']! as String,
+        nama: j['nama']! as String,
+        dijual: j['aktif'] != null && _bool(j['aktif']),
+        pernahAda: j['aktif'] != null,
+      );
+  final String cabangId;
+  final String kode;
+  final String nama;
+  final bool dijual;
+  final bool pernahAda;
+}
+
 class SupplierPusat {
   const SupplierPusat({required this.nama, required this.tokoUtama});
   factory SupplierPusat.dariJson(Map<String, Object?> j) => SupplierPusat(nama: j['nama']! as String, tokoUtama: j['jenis'] == 'toko_utama');

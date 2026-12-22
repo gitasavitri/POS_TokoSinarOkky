@@ -376,6 +376,35 @@ void main() {
     await sesi.keluar();
   });
 
+  testWidgets('Barang & harga: pilih toko mana yang menjual barang; menyalakan toko yang belum menjual', (t) async {
+    final (sesi, api) = await _pasang(t);
+    await t.tap(_ubin(MenuPusat.barang));
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    await t.tap(find.byKey(const ValueKey('toko-barang-b1')));
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Dijual di toko mana: Gula Pasir 1 kg'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dijual-c1'))).value, isTrue);
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dijual-c2'))).value, isFalse);
+    expect(find.text('Tidak dijual'), findsOneWidget, reason: 'c2 pernah ada tapi tidak dijual');
+    await _foto(t, '54-toko-barang');
+    await t.tap(find.byKey(const ValueKey('dijual-c2')));
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(api.aturToko.single, (cabangId: 'c2', barangId: 'b1', dijual: true));
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dijual-c2'))).value, isTrue);
+    await t.tap(find.byKey(const ValueKey('dijual-c1')));
+    for (var i = 0; i < 3; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(api.aturToko.last, (cabangId: 'c1', barangId: 'b1', dijual: false));
+    await sesi.keluar();
+  });
+
   testWidgets('sesi habis di server → kembali ke layar masuk dengan pesan', (t) async {
     final (sesi, api) = await _pasang(t);
     api.sesiHabis = true;

@@ -31,6 +31,13 @@ class ApiPalsu implements ApiPusat {
 
   final usulanContoh = <UsulanHargaPusat>[];
   final usulanHppContoh = <UsulanHppPusat>[];
+  final dijualDi = <String, bool>{'c1': true, 'c2': false};
+  final aturToko = <({String cabangId, String barangId, bool dijual})>[];
+
+  @override
+  Future<List<TokoBarang>> tokoBarang(String barangId) => _jawab([
+        for (final c in cabangContoh) TokoBarang(cabangId: c.id, kode: c.kode, nama: c.nama, dijual: dijualDi[c.id] ?? false, pernahAda: dijualDi.containsKey(c.id)),
+      ]);
   final barangMasukDikirim = <({String cabangId, String supplier, String faktur, List<ItemMasukPusat> item})>[];
   final barangMasukContoh = <BarangMasukPusat>[];
 
@@ -142,7 +149,10 @@ class ApiPalsu implements ApiPusat {
   Future<void> simpanBarang({String? id, required String? barcode, required String nama, required String kategoriId, required String satuan, bool aktif = true}) async {}
 
   @override
-  Future<void> aturBarangToko({required String cabangId, required String barangId, required bool dijual}) async {}
+  Future<void> aturBarangToko({required String cabangId, required String barangId, required bool dijual}) async {
+    aturToko.add((cabangId: cabangId, barangId: barangId, dijual: dijual));
+    dijualDi[cabangId] = dijual;
+  }
 
   final salinan = <({String ke, String? dari})>[];
 
