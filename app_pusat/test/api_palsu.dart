@@ -30,6 +30,35 @@ class ApiPalsu implements ApiPusat {
   Future<void> keluar() async {}
 
   final usulanContoh = <UsulanHargaPusat>[];
+  final usulanHppContoh = <UsulanHppPusat>[];
+  final hppDiubah = <({String cabangId, String barangId, int hppBaru})>[];
+  final keputusanHpp = <({String id, bool setuju})>[];
+
+  @override
+  Future<void> ubahHpp({required String cabangId, required String barangId, required int hppBaru}) async {
+    if (sesiHabis) throw const GalatServer('Sesi berakhir, silakan masuk lagi', status: 401);
+    hppDiubah.add((cabangId: cabangId, barangId: barangId, hppBaru: hppBaru));
+  }
+
+  @override
+  Future<List<UsulanHppPusat>> usulanHpp({String? status}) => _jawab([
+        for (final u in usulanHppContoh)
+          if (status == null || u.status == status) u,
+      ]);
+
+  @override
+  Future<void> putuskanUsulanHpp(String id, {required bool setuju}) async {
+    if (sesiHabis) throw const GalatServer('Sesi berakhir, silakan masuk lagi', status: 401);
+    final i = usulanHppContoh.indexWhere((u) => u.id == id);
+    if (i < 0 || !usulanHppContoh[i].menunggu) throw const GalatServer('Usulan sudah ditolak (di toko).', status: 409);
+    keputusanHpp.add((id: id, setuju: setuju));
+    final u = usulanHppContoh[i];
+    usulanHppContoh[i] = UsulanHppPusat(
+      id: u.id, cabangId: u.cabangId, kodeCabang: u.kodeCabang, namaCabang: u.namaCabang, barangNama: u.barangNama, satuan: u.satuan,
+      hppLama: u.hppLama, hppBaru: u.hppBaru, hargaEceran: u.hargaEceran, peminta: u.peminta,
+      status: setuju ? statusUsulanDisetujui : statusUsulanDitolak, dibuat: u.dibuat, diputuskanDi: 'pusat', diputuskanPada: sekarang,
+    );
+  }
   final keputusan = <({String id, bool setuju})>[];
 
   @override
@@ -146,9 +175,9 @@ class ApiPalsu implements ApiPusat {
 
   @override
   Future<List<StokBarang>> stok(String cabangId, {String kata = ''}) => _jawab(const [
-        StokBarang(nama: 'Gula Pasir 1 kg', barcode: '8990001', satuan: 'pak', stok: 38, stokMinimum: 10, hpp: 16200, aktif: true),
-        StokBarang(nama: 'Minyak Goreng 2 L', barcode: '8990002', satuan: 'pcs', stok: 2, stokMinimum: 5, hpp: 33000, aktif: true),
-        StokBarang(nama: 'Sabun Mandi 85 g', barcode: '8990003', satuan: 'pcs', stok: 0, stokMinimum: 0, hpp: 3100, aktif: true),
+        StokBarang(id: 'b1', nama: 'Gula Pasir 1 kg', barcode: '8990001', satuan: 'pak', stok: 38, stokMinimum: 10, hpp: 16200, aktif: true),
+        StokBarang(id: 'b2', nama: 'Minyak Goreng 2 L', barcode: '8990002', satuan: 'pcs', stok: 2, stokMinimum: 5, hpp: 33000, aktif: true),
+        StokBarang(id: 'b3', nama: 'Sabun Mandi 85 g', barcode: '8990003', satuan: 'pcs', stok: 0, stokMinimum: 0, hpp: 3100, aktif: true),
       ]);
 
   @override

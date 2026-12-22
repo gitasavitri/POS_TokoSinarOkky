@@ -153,6 +153,14 @@ class SinkronRepo {
         return true;
       case 'usulan_harga':
         return _terapkanUsulanHarga(b, cabangId);
+      case 'hpp_barang':
+        // HPP dari pusat (ubah HPP / usulan HPP disetujui di pusat): riwayat HPP ditambah, tanpa outbox.
+        if (b['cabang_id'] != cabangId) return false;
+        if (_ada('hpp_barang', 'id', b['id'])) return false;
+        _insert('hpp_barang', b);
+        return true;
+      case 'usulan_hpp':
+        return _terapkanUsulanHpp(b, cabangId);
       default:
         return false;
     }
@@ -178,6 +186,23 @@ class SinkronRepo {
     if (b['status'] == statusUsulanDisetujui && lama != null && lama != baru) {
       HargaRepo(_db).tambahAntreanLabel(b['barang_id'] as String, lama, baru, 'Admin pusat');
     }
+    return true;
+  }
+
+  /// Usulan HPP dari server: sama dengan usulan harga. Yang masih menunggu di sini dan sudah diputuskan di server ikut diputuskan
+  /// (tanpa outbox); yang sudah diputuskan di PC ini tidak diubah lagi.
+  bool _terapkanUsulanHpp(Map<String, Object?> b, String cabangId) {
+    if (b['cabang_id'] != cabangId) return false;
+    final lokal = _db.satu('SELECT status FROM usulan_hpp WHERE id = ?', [b['id']]);
+    if (lokal == null) {
+      _insert('usulan_hpp', b);
+      return true;
+    }
+    if (lokal['status'] != statusUsulanMenunggu || b['status'] == statusUsulanMenunggu) return false;
+    _db.jalankan(
+      'UPDATE usulan_hpp SET status = ?, diputuskan_oleh = ?, diputuskan_di = ?, diputuskan_pada = ?, hpp_barang_id = ? WHERE id = ?',
+      [b['status'], b['diputuskan_oleh'], b['diputuskan_di'], b['diputuskan_pada'], b['hpp_barang_id'], b['id']],
+    );
     return true;
   }
 

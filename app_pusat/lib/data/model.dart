@@ -206,8 +206,9 @@ class Terlaris {
 }
 
 class StokBarang {
-  const StokBarang({required this.nama, required this.barcode, required this.satuan, required this.stok, required this.stokMinimum, required this.hpp, required this.aktif});
+  const StokBarang({required this.id, required this.nama, required this.barcode, required this.satuan, required this.stok, required this.stokMinimum, required this.hpp, required this.aktif});
   factory StokBarang.dariJson(Map<String, Object?> j) => StokBarang(
+        id: j['id']! as String,
         nama: j['nama']! as String,
         barcode: j['barcode'] as String?,
         satuan: j['satuan']! as String,
@@ -216,6 +217,7 @@ class StokBarang {
         hpp: j['hpp'] == null ? null : _int(j['hpp']),
         aktif: _bool(j['aktif']),
       );
+  final String id;
   final String nama;
   final String? barcode;
   final String satuan;
@@ -359,5 +361,62 @@ class UsulanHargaPusat {
   }
 
   /// Nama yang memutuskan: "Admin pusat" kalau dari pusat.
+  String get namaPemutus => diputuskanDi == 'pusat' ? 'Admin pusat' : (pemutus ?? '-');
+}
+
+/// Usulan perubahan HPP dari kasir (tanpa barang masuk). HPP lama tetap berlaku di toko sampai disetujui.
+class UsulanHppPusat {
+  const UsulanHppPusat({
+    required this.id,
+    required this.cabangId,
+    required this.kodeCabang,
+    required this.namaCabang,
+    required this.barangNama,
+    required this.satuan,
+    required this.hppLama,
+    required this.hppBaru,
+    required this.hargaEceran,
+    required this.peminta,
+    required this.status,
+    required this.dibuat,
+    this.pemutus,
+    this.diputuskanDi,
+    this.diputuskanPada,
+  });
+  factory UsulanHppPusat.dariJson(Map<String, Object?> j) => UsulanHppPusat(
+        id: j['id']! as String,
+        cabangId: j['cabang_id']! as String,
+        kodeCabang: j['cabang_kode']! as String,
+        namaCabang: j['cabang_nama']! as String,
+        barangNama: j['barang_nama']! as String,
+        satuan: (j['satuan'] as String?) ?? '',
+        hppLama: j['hpp_lama'] == null ? null : _int(j['hpp_lama']),
+        hppBaru: _int(j['hpp_baru']),
+        hargaEceran: j['harga_eceran'] == null ? null : _int(j['harga_eceran']),
+        peminta: (j['peminta_nama'] as String?) ?? '-',
+        status: j['status']! as String,
+        dibuat: _waktu(j['created_at'])!,
+        pemutus: j['pemutus_nama'] as String?,
+        diputuskanDi: j['diputuskan_di'] as String?,
+        diputuskanPada: _waktu(j['diputuskan_pada']),
+      );
+  final String id;
+  final String cabangId;
+  final String kodeCabang;
+  final String namaCabang;
+  final String barangNama;
+  final String satuan;
+  final int? hppLama;
+  final int hppBaru;
+  final int? hargaEceran;
+  final String peminta;
+  final String status;
+  final DateTime dibuat;
+  final String? pemutus;
+  final String? diputuskanDi;
+  final DateTime? diputuskanPada;
+
+  bool get menunggu => status == statusUsulanMenunggu;
+  String? get peringatan => peringatanHppBaru(hppBaru: hppBaru, hargaEceran: hargaEceran);
   String get namaPemutus => diputuskanDi == 'pusat' ? 'Admin pusat' : (pemutus ?? '-');
 }

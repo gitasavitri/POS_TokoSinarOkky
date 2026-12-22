@@ -3,7 +3,7 @@
 // mode:
 //   tambah  – tabel riwayat: baris hanya ditambah; kiriman ulang dengan id sama diabaikan.
 //   ubah    – data master dengan kolom updated_at: versi yang lebih baru menang.
-//   status  – koreksi_barang_masuk, usulan_harga: hanya boleh berubah dari 'menunggu' ke keputusan.
+//   status  – koreksi_barang_masuk, usulan_harga, usulan_hpp: hanya boleh berubah dari 'menunggu' ke keputusan.
 //   draft   – barang_masuk: boleh berubah selama status 'draft', terkunci setelah 'terkirim'.
 //
 // cabang: dari mana server tahu baris ini milik cabang mana (untuk mencegah toko A menulis data toko B).
@@ -37,6 +37,7 @@ export const TABEL = {
     ),
   },
   usulan_harga: { kunci: ['id'], mode: 'status', cabang: { jenis: 'kolom' } },
+  usulan_hpp: { kunci: ['id'], mode: 'status', cabang: { jenis: 'kolom' } },
   shift: { kunci: ['id'], mode: 'tambah', cabang: { jenis: 'kolom' } },
   shift_tutup: { kunci: ['shift_id'], mode: 'tambah', cabang: induk('SELECT cabang_id FROM shift WHERE id = ?', 'shift_id') },
   kas_shift: { kunci: ['id'], mode: 'tambah', cabang: { jenis: 'kolom' } },
@@ -57,7 +58,7 @@ export const TABEL = {
 
 /** Tabel yang dikirim dari server ke toko (data barang & harga, akun, info cabang). Urutan tidak penting:
  *  toko menerapkannya menurut urutan perubahan (seq). */
-export const TABEL_TARIK = new Set(['cabang', 'pengguna', 'kategori', 'barang', 'barang_cabang', 'harga_jual', 'harga_grosir', 'usulan_harga']);
+export const TABEL_TARIK = new Set(['cabang', 'pengguna', 'kategori', 'barang', 'barang_cabang', 'harga_jual', 'harga_grosir', 'usulan_harga', 'hpp_barang', 'usulan_hpp']);
 
 /** baris_id untuk kunci gabungan memakai '|' (sama seperti outbox di Aplikasi Toko). */
 export const barisIdDari = (def, baris) => def.kunci.map((k) => baris[k]).join('|');

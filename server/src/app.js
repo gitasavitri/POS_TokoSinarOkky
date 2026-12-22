@@ -4,6 +4,7 @@ import express from 'express';
 import { buatKodePendaftaran, cekPerangkat, cekSesi, daftarPerangkat as daftarkanPerangkat, keluarAdmin, masukAdmin } from './akun.js';
 import { satu, transaksi } from './db.js';
 import * as pusat from './pusat.js';
+import * as hpp from './hpp.js';
 import * as usulan from './usulan.js';
 import { MAKS_AMBIL, MAKS_KIRIM, ambilPerubahan, terimaKiriman } from './sinkron.js';
 import { GalatPengguna, isoUtc, wajib } from './umum.js';
@@ -107,6 +108,12 @@ export function buatApp(pool, { trustProxy = false, catatGalat = console.error, 
   r.get('/usulan-harga', async (req, res) => res.json(await usulan.daftarUsulan(pool, req.query)));
   r.post('/usulan-harga/:id/putuskan', async (req, res) =>
     res.json(await transaksi(pool, (kon) => usulan.putuskanUsulan(kon, { id: req.params.id, setuju: req.body?.setuju }, req.admin.id))),
+  );
+
+  r.post('/hpp', async (req, res) => res.status(201).json(await transaksi(pool, (kon) => hpp.ubahHppPusat(kon, req.body ?? {}, req.admin.id))));
+  r.get('/usulan-hpp', async (req, res) => res.json(await hpp.daftarUsulanHpp(pool, req.query)));
+  r.post('/usulan-hpp/:id/putuskan', async (req, res) =>
+    res.json(await transaksi(pool, (kon) => hpp.putuskanUsulanHpp(kon, { id: req.params.id, setuju: req.body?.setuju }, req.admin.id))),
   );
 
   r.get('/ringkasan', async (req, res) => res.json(await pusat.ringkasan(pool, req.query)));

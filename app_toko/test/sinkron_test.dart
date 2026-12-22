@@ -231,6 +231,68 @@ void main() {
       expect(tk.sinkron.jumlahAntrean(), outboxSebelum, reason: 'keputusan pusat tidak dikirim balik');
     });
 
+    test('HPP dari pusat: riwayat HPP bertambah di PC toko, tidak masuk outbox; HPP toko lain diabaikan', () async {
+      final tk = await Toko.baru('A01');
+      final id = tk.barangMasukDanJual();
+      final hppAwal = tk.katalog.detail(id, tk.cabang.id)!.hpp!;
+      final outboxSebelum = tk.sinkron.jumlahAntrean();
+      final hppId = buatId();
+      final h = tk.sinkron.terapkan([
+        ubahan('hpp_barang', {'id': hppId, 'cabang_id': tk.cabang.id, 'barang_id': id, 'hpp': hppAwal + 700, 'ref_id': null, 'created_at': '2999-01-01T00:00:00Z'}),
+        ubahan('hpp_barang', {'id': buatId(), 'cabang_id': buatId(), 'barang_id': id, 'hpp': 1, 'ref_id': null, 'created_at': '2999-01-01T00:00:00Z'}),
+      ], kursorBaru: 2, cabangId: tk.cabang.id);
+      expect(h.diterapkan, 1, reason: 'HPP toko lain tidak diterapkan');
+      expect(tk.katalog.detail(id, tk.cabang.id)!.hpp, hppAwal + 700);
+      expect(tk.sinkron.jumlahAntrean(), outboxSebelum, reason: 'HPP dari pusat tidak dikirim balik');
+      final ulang = tk.sinkron.terapkan([
+        ubahan('hpp_barang', {'id': hppId, 'cabang_id': tk.cabang.id, 'barang_id': id, 'hpp': hppAwal + 700, 'ref_id': null, 'created_at': '2999-01-01T00:00:00Z'}),
+      ], kursorBaru: 3, cabangId: tk.cabang.id);
+      expect(ulang.diterapkan, 0, reason: 'kiriman ulang dengan id sama diabaikan');
+    });
+
+    test('usulan HPP kasir disetujui Admin pusat: HPP baru berlaku, usulan ikut diputuskan, tidak masuk outbox', () async {
+      final tk = await Toko.baru('A01');
+      final id = tk.barangMasukDanJual();
+      final repo = HargaRepo(tk.db);
+      final hppAwal = tk.katalog.detail(id, tk.cabang.id)!.hpp!;
+      final usulanId = repo.ubahHpp(cabang: tk.cabang, barangId: id, hppBaru: hppAwal + 500, oleh: tk.kasir)!;
+      expect(tk.katalog.detail(id, tk.cabang.id)!.hpp, hppAwal, reason: 'HPP lama tetap berlaku selama usulan menunggu');
+      final outboxSebelum = tk.sinkron.jumlahAntrean();
+      final hppId = buatId();
+      final h = tk.sinkron.terapkan([
+        ubahan('pengguna', penggunaPusat),
+        ubahan('hpp_barang', {'id': hppId, 'cabang_id': tk.cabang.id, 'barang_id': id, 'hpp': hppAwal + 500, 'ref_id': usulanId, 'created_at': '2999-01-01T00:00:00Z'}),
+        ubahan('usulan_hpp', {
+          ...tk.db.satu('SELECT * FROM usulan_hpp WHERE id = ?', [usulanId])!,
+          'status': 'disetujui', 'diputuskan_oleh': adminPusat, 'diputuskan_di': 'pusat', 'diputuskan_pada': '2999-01-01T00:00:00Z', 'hpp_barang_id': hppId,
+        }),
+      ], kursorBaru: 3, cabangId: tk.cabang.id);
+      expect(h.masalah, isEmpty);
+      expect(h.diterapkan, 3);
+      expect(tk.katalog.detail(id, tk.cabang.id)!.hpp, hppAwal + 500);
+      final u = repo.daftarUsulanHpp(tk.cabang.id).single;
+      expect(u.status, 'disetujui');
+      expect(u.diputuskanOleh, 'Admin pusat');
+      expect(repo.jumlahUsulanHppMenunggu(tk.cabang.id), 0);
+      expect(tk.sinkron.jumlahAntrean(), outboxSebelum, reason: 'keputusan pusat tidak dikirim balik');
+    });
+
+    test('usulan HPP yang sudah diputuskan di toko tidak diubah oleh keputusan pusat yang datang belakangan', () async {
+      final tk = await Toko.baru('A01');
+      final id = tk.barangMasukDanJual();
+      final repo = HargaRepo(tk.db);
+      final usulanId = repo.ubahHpp(cabang: tk.cabang, barangId: id, hppBaru: 99999, oleh: tk.kasir)!;
+      repo.putuskanUsulanHpp(usulanId: usulanId, setuju: false, oleh: tk.admin);
+      final baris = tk.db.satu('SELECT * FROM usulan_hpp WHERE id = ?', [usulanId])!;
+      final h = tk.sinkron.terapkan([
+        ubahan('pengguna', penggunaPusat),
+        ubahan('usulan_hpp', {...baris, 'status': 'disetujui', 'diputuskan_oleh': adminPusat, 'diputuskan_di': 'pusat'}),
+        ubahan('usulan_hpp', {...baris, 'id': buatId(), 'cabang_id': buatId()}),
+      ], kursorBaru: 3, cabangId: tk.cabang.id);
+      expect(h.diterapkan, 1, reason: 'hanya akun pusat yang diterapkan');
+      expect(repo.daftarUsulanHpp(tk.cabang.id).single.status, 'ditolak');
+    });
+
     test('usulan yang sudah diputuskan di toko tidak diubah oleh keputusan pusat yang datang belakangan; usulan toko lain diabaikan', () async {
       final tk = await Toko.baru('A01');
       final id = tk.barangMasukDanJual();

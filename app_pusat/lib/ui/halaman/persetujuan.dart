@@ -63,8 +63,29 @@ class _IsiPersetujuanState extends State<IsiPersetujuan> {
     }
   }
 
+  String _jenis = 'harga';
+
   @override
-  Widget build(BuildContext context) => Muat<List<UsulanHargaPusat>>(
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<String>(
+              key: const ValueKey('jenis-usulan'),
+              segments: const [
+                ButtonSegment(value: 'harga', label: Text('Harga')),
+                ButtonSegment(value: 'hpp', label: Text('HPP')),
+              ],
+              selected: {_jenis},
+              onSelectionChanged: (v) => setState(() => _jenis = v.first),
+            ),
+          ),
+        ),
+        Expanded(child: _jenis == 'hpp' ? const _UsulanHpp() : _bodyHarga(context)),
+      ]);
+
+  Widget _bodyHarga(BuildContext context) => Muat<List<UsulanHargaPusat>>(
         key: ValueKey('$_status $_versi'),
         ambil: (s) => s.pakai((api) => api.usulanHarga(status: _status)),
         isi: (context, daftar, ulang) {
@@ -231,6 +252,114 @@ class _Baris extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 130, child: Text(label, style: const TextStyle(fontSize: 17, color: Warna.teksPudar))),
           Expanded(child: Text(nilai, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
+        ]),
+      );
+}
+
+/// Usulan HPP dari kasir: Admin pusat menyetujui atau menolak. HPP lama tetap berlaku di toko sampai disetujui.
+class _UsulanHpp extends StatefulWidget {
+  const _UsulanHpp();
+  @override
+  State<_UsulanHpp> createState() => _UsulanHppState();
+}
+
+class _UsulanHppState extends State<_UsulanHpp> {
+  String _status = statusUsulanMenunggu;
+  int _versi = 0;
+  bool _sibuk = false;
+
+  Future<void> _putuskan(UsulanHppPusat u, bool setuju) async {
+    final hpp = '${u.hppLama == null ? '' : '${formatRupiah(u.hppLama!)} → '}${formatRupiah(u.hppBaru)}';
+    final ok = await konfirmasi(
+      context,
+      judul: setuju ? 'Setujui HPP baru?' : 'Tolak usulan HPP?',
+      isi: setuju
+          ? '${u.barangNama} di ${u.kodeCabang}: $hpp. Berlaku begitu PC toko tersambung (±1 menit).'
+          : 'Usulan HPP ${u.barangNama} dari ${u.peminta} ditolak. HPP di toko tidak berubah.',
+      ya: setuju ? 'Setujui' : 'Tolak',
+      bahaya: !setuju,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _sibuk = true);
+    try {
+      await context.sesi.pakai((api) => api.putuskanUsulanHpp(u.id, setuju: setuju));
+      if (mounted) tampilkanPesan(context, setuju ? 'HPP disetujui. Akan sampai ke PC toko otomatis.' : 'Usulan HPP ditolak.');
+    } on GalatServer catch (e) {
+      if (mounted) tampilkanPesan(context, e.pesan, galat: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _sibuk = false;
+          _versi++;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Muat<List<UsulanHppPusat>>(
+        key: ValueKey('hpp $_status $_versi'),
+        ambil: (s) => s.pakai((api) => api.usulanHpp(status: _status)),
+        isi: (context, daftar, ulang) => ListView(padding: const EdgeInsets.all(24), children: [
+          const KotakPesan(
+            'HPP yang diubah kasir tidak langsung berlaku. HPP lama tetap dipakai sampai SPV/Admin di toko atau Admin di sini menyetujui.',
+            jenis: JenisPesan.info,
+          ),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, children: [
+            for (final (kode, label) in const [
+              (statusUsulanMenunggu, 'Menunggu'),
+              (statusUsulanDisetujui, 'Disetujui'),
+              (statusUsulanDitolak, 'Ditolak'),
+            ])
+              ChoiceChip(
+                key: ValueKey('tab-hpp-$kode'),
+                label: Text(label, style: const TextStyle(fontSize: 16)),
+                selected: _status == kode,
+                onSelected: (_) => setState(() => _status = kode),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          Panel(
+            padding: EdgeInsets.zero,
+            child: daftar.isEmpty
+                ? const Padding(padding: EdgeInsets.all(20), child: Text('Tidak ada usulan HPP.', style: TextStyle(fontSize: 17, color: Warna.teksPudar)))
+                : TabelSederhana(
+                    kolom: const ['Barang', 'HPP', 'Diusulkan', ''],
+                    lebar: const [5, 5, 4, 4],
+                    baris: [
+                      for (final u in daftar)
+                        [
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(u.barangNama, style: gayaSelTebal),
+                            Text('${u.kodeCabang} · ${u.namaCabang}', style: const TextStyle(fontSize: 14, color: Warna.teksPudar)),
+                          ]),
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${u.hppLama == null ? '' : '${formatRupiah(u.hppLama!)} → '}${formatRupiah(u.hppBaru)}', style: gayaSelTebal),
+                            if (u.peringatan != null) Text(u.peringatan!, style: const TextStyle(fontSize: 13, color: Warna.merah)),
+                          ]),
+                          Text('${u.peminta}\n${waktuLengkap(u.dibuat.toLocal())}', style: const TextStyle(fontSize: 15)),
+                          u.menunggu
+                              ? Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 6, children: [
+                                  OutlinedButton(
+                                    key: ValueKey('tolak-hpp-${u.id}'),
+                                    onPressed: _sibuk ? null : () => _putuskan(u, false),
+                                    style: OutlinedButton.styleFrom(foregroundColor: Warna.merah, minimumSize: const Size(48, 46)),
+                                    child: const Text('Tolak'),
+                                  ),
+                                  FilledButton(
+                                    key: ValueKey('setuju-hpp-${u.id}'),
+                                    onPressed: _sibuk ? null : () => _putuskan(u, true),
+                                    style: FilledButton.styleFrom(minimumSize: const Size(48, 46)),
+                                    child: const Text('Setujui'),
+                                  ),
+                                ])
+                              : Text('${u.status == statusUsulanDisetujui ? 'Disetujui' : 'Ditolak'} oleh ${u.namaPemutus}',
+                                  textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: Warna.teksPudar)),
+                        ],
+                    ],
+                  ),
+          ),
         ]),
       );
 }

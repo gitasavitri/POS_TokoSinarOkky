@@ -253,6 +253,78 @@ void main() {
     await sesi.keluar();
   });
 
+  testWidgets('Stok per toko: Admin pusat mengubah HPP tanpa alasan dan tanpa stok; HPP sama ditolak sebelum dikirim', (t) async {
+    final (sesi, api) = await _pasang(t);
+    await t.tap(_ubin(MenuPusat.stok));
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('Gula Pasir 1 kg'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('ubah-hpp-b1')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Ubah HPP Gula Pasir 1 kg'), findsOneWidget);
+    expect(find.textContaining('Alasan'), findsNothing, reason: 'HPP tidak perlu alasan');
+    expect(find.textContaining('Stok tidak berubah'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const ValueKey('simpan-hpp'))).onPressed, isNull, reason: 'belum diisi');
+    await t.enterText(find.byKey(const ValueKey('hpp-baru')), '16200');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.byKey(const ValueKey('simpan-hpp')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('sama dengan HPP sekarang'), findsOneWidget);
+    expect(api.hppDiubah, isEmpty);
+    await t.enterText(find.byKey(const ValueKey('hpp-baru')), '16800');
+    await t.pump(const Duration(milliseconds: 300));
+    await _foto(t, '51-ubah-hpp');
+    await t.tap(find.byKey(const ValueKey('simpan-hpp')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(api.hppDiubah.single, (cabangId: 'c1', barangId: 'b1', hppBaru: 16800));
+    expect(find.textContaining('HPP Gula Pasir 1 kg disimpan'), findsOneWidget);
+    await sesi.keluar();
+  });
+
+  testWidgets('persetujuan HPP: Admin pusat menyetujui usulan HPP kasir; usulan yang sudah diputuskan di toko ditolak server', (t) async {
+    UsulanHppPusat usulan(String id, String barang, int baru) => UsulanHppPusat(
+          id: id, cabangId: 'c1', kodeCabang: 'A01', namaCabang: 'Contoh Satu', barangNama: barang, satuan: 'pak', hppLama: 16200, hppBaru: baru,
+          hargaEceran: 17500, peminta: 'Kasir Contoh', status: 'menunggu', dibuat: DateTime.now().toUtc(),
+        );
+    final (sesi, api) = await _pasang(t);
+    api.usulanHppContoh.addAll([usulan('h1', 'Gula Pasir 1 kg', 16800), usulan('h2', 'Minyak Goreng 1 L', 18000)]);
+    await t.tap(_ubin(MenuPusat.persetujuan));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('HPP'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Gula Pasir 1 kg'), findsOneWidget);
+    expect(find.textContaining('barang dijual rugi'), findsOneWidget, reason: 'HPP 18.000 di atas harga jual 17.500');
+    await _foto(t, '52-persetujuan-hpp');
+
+    await t.tap(find.byKey(const ValueKey('setuju-hpp-h1')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Setujui').last);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(api.keputusanHpp.single, (id: 'h1', setuju: true));
+    expect(find.textContaining('HPP disetujui'), findsOneWidget);
+
+    // h2 sudah diputuskan di toko lebih dulu → server menolak, pesan tampil.
+    final i = api.usulanHppContoh.indexWhere((u) => u.id == 'h2');
+    final h2 = api.usulanHppContoh[i];
+    await t.tap(find.byKey(const ValueKey('tolak-hpp-h2')));
+    await t.pump(const Duration(milliseconds: 300));
+    api.usulanHppContoh[i] = UsulanHppPusat(
+      id: h2.id, cabangId: h2.cabangId, kodeCabang: h2.kodeCabang, namaCabang: h2.namaCabang, barangNama: h2.barangNama, satuan: h2.satuan,
+      hppLama: h2.hppLama, hppBaru: h2.hppBaru, hargaEceran: h2.hargaEceran, peminta: h2.peminta, status: 'ditolak', dibuat: h2.dibuat, diputuskanDi: 'toko',
+    );
+    await t.tap(find.text('Tolak').last);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Usulan sudah ditolak (di toko)'), findsOneWidget);
+    expect(api.keputusanHpp.length, 1, reason: 'keputusan kedua tidak tercatat');
+    await sesi.keluar();
+  });
+
   testWidgets('sesi habis di server → kembali ke layar masuk dengan pesan', (t) async {
     final (sesi, api) = await _pasang(t);
     api.sesiHabis = true;

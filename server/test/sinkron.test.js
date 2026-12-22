@@ -440,4 +440,84 @@ describe('Server Pusat', { skip: lewati }, () => {
     const tanpaPilihan = await minta('POST', `/api/pusat/usulan-harga/${u2.id}/putuskan`, { token: tokenAdmin, isi: {} });
     assert.equal(tanpaPilihan.status, 400);
   });
+  test('ubah HPP dari pusat: hpp_barang baru sampai ke toko; HPP sama atau minus ditolak; barang di luar toko ditolak', async () => {
+    const { kursor } = await ambil('A');
+    const tanpaToken = await minta('POST', '/api/pusat/hpp', { isi: { cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_baru: 16800 } });
+    assert.equal(tanpaToken.status, 401);
+    const sama = await minta('POST', '/api/pusat/hpp', { token: tokenAdmin, isi: { cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_baru: A.hpp.hpp } });
+    assert.equal(sama.status, 400);
+    assert.match(sama.isi.galat, /sama dengan HPP sekarang/);
+    const minus = await minta('POST', '/api/pusat/hpp', { token: tokenAdmin, isi: { cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_baru: -1 } });
+    assert.equal(minus.status, 400);
+    const pecahan = await minta('POST', '/api/pusat/hpp', { token: tokenAdmin, isi: { cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_baru: 16800.5 } });
+    assert.equal(pecahan.status, 400);
+    const bukanToko = await minta('POST', '/api/pusat/hpp', { token: tokenAdmin, isi: { cabang_id: crypto.randomUUID(), barang_id: A.barang.id, hpp_baru: 16800 } });
+    assert.equal(bukanToko.status, 404);
+
+    const ok = await minta('POST', '/api/pusat/hpp', { token: tokenAdmin, isi: { cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_baru: 16800 } });
+    assert.equal(ok.status, 201, JSON.stringify(ok.isi));
+    assert.equal(ok.isi.hpp_lama, 16200);
+    const [[h]] = await db.pool.query('SELECT * FROM hpp_barang WHERE id = ?', [ok.isi.id]);
+    assert.equal(Number(h.hpp), 16800);
+    assert.equal(h.ref_id, null);
+    const [riwayat] = await db.pool.query('SELECT COUNT(*) AS n FROM hpp_barang WHERE cabang_id = ? AND barang_id = ?', [A.cabang.id, A.barang.id]);
+    assert.equal(Number(riwayat[0].n), 2, 'riwayat HPP lama tetap ada');
+    const stok = await minta('GET', `/api/pusat/stok?cabang_id=${A.cabang.id}`, { token: tokenAdmin });
+    assert.equal(Number(stok.isi.find((x) => x.id === A.barang.id).hpp), 16800);
+
+    const p = await ambil('A', kursor);
+    const tarik = p.perubahan.find((x) => x.tabel === 'hpp_barang' && x.baris.id === ok.isi.id);
+    assert.equal(Number(tarik?.baris.hpp), 16800, 'HPP dari pusat sampai ke PC toko');
+    const [log] = await db.pool.query("SELECT aksi FROM log_aktivitas WHERE aksi = 'ubah_hpp'");
+    assert.ok(log.length >= 1);
+  });
+
+  test('usulan HPP kasir: Admin pusat menyetujui, HPP sampai ke toko; keputusan kedua ditolak; toko lebih dulu menang', async () => {
+    const t = '2026-12-18T02:00:00Z';
+    const usulan = (hppBaru, ekstra = {}) => ({
+      id: crypto.randomUUID(), cabang_id: A.cabang.id, barang_id: A.barang.id, hpp_lama: 16200, hpp_baru: hppBaru,
+      diminta_oleh: A.kasir.id, status: 'menunggu', diputuskan_oleh: null, diputuskan_di: null, diputuskan_pada: null,
+      hpp_barang_id: null, created_at: t, ...ekstra,
+    });
+    const u1 = usulan(16900);
+    const u2 = usulan(17000);
+    const kirim = await minta('POST', '/api/sinkron/kirim', { token: perangkat.A.token, isi: { item: [item('usulan_hpp', u1), item('usulan_hpp', u2)] } });
+    assert.equal(kirim.isi.diterima.length, 2, JSON.stringify(kirim.isi));
+
+    const daftar = await minta('GET', '/api/pusat/usulan-hpp?status=menunggu', { token: tokenAdmin });
+    assert.equal(daftar.status, 200);
+    const baris = daftar.isi.find((x) => x.id === u1.id);
+    assert.equal(baris.barang_nama, 'Gula Pasir 1 kg');
+    assert.equal(baris.peminta_nama, 'Kasir Contoh');
+    assert.equal(Number(baris.harga_eceran), 17500);
+    assert.equal((await minta('GET', '/api/pusat/usulan-hpp')).status, 401);
+
+    const { kursor } = await ambil('A');
+    const ok = await minta('POST', `/api/pusat/usulan-hpp/${u1.id}/putuskan`, { token: tokenAdmin, isi: { setuju: true } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.isi));
+    assert.equal(ok.isi.status, 'disetujui');
+    const [[h]] = await db.pool.query('SELECT * FROM hpp_barang WHERE id = ?', [ok.isi.hpp_barang_id]);
+    assert.equal(Number(h.hpp), 16900);
+    assert.equal(h.ref_id, u1.id);
+
+    const p = await ambil('A', kursor);
+    const tarik = p.perubahan.find((x) => x.tabel === 'usulan_hpp' && x.baris.id === u1.id);
+    assert.equal(tarik?.baris.status, 'disetujui');
+    assert.equal(tarik.baris.diputuskan_di, 'pusat');
+    const urutHpp = p.perubahan.findIndex((x) => x.tabel === 'hpp_barang' && x.baris.id === h.id);
+    assert.ok(urutHpp >= 0 && urutHpp < p.perubahan.indexOf(tarik), 'hpp_barang datang sebelum usulan yang menunjuknya');
+
+    const kedua = await minta('POST', `/api/pusat/usulan-hpp/${u1.id}/putuskan`, { token: tokenAdmin, isi: { setuju: false } });
+    assert.equal(kedua.status, 409);
+    assert.match(kedua.isi.galat, /sudah disetujui/);
+
+    const diToko = { ...u2, status: 'ditolak', diputuskan_oleh: A.admin.id, diputuskan_di: 'toko', diputuskan_pada: '2026-12-18T03:00:00Z' };
+    await minta('POST', '/api/sinkron/kirim', { token: perangkat.A.token, isi: { item: [item('usulan_hpp', diToko)] } });
+    const lambat = await minta('POST', `/api/pusat/usulan-hpp/${u2.id}/putuskan`, { token: tokenAdmin, isi: { setuju: true } });
+    assert.equal(lambat.status, 409);
+    assert.match(lambat.isi.galat, /sudah ditolak.*di toko/);
+    const tanpaPilihan = await minta('POST', `/api/pusat/usulan-hpp/${u2.id}/putuskan`, { token: tokenAdmin, isi: {} });
+    assert.equal(tanpaPilihan.status, 400);
+    assert.equal((await minta('POST', '/api/pusat/usulan-hpp/bukan-uuid/putuskan', { token: tokenAdmin, isi: { setuju: true } })).status, 400);
+  });
 });
