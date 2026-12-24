@@ -472,6 +472,88 @@ describe('Server Pusat', { skip: lewati }, () => {
     assert.ok(log.length >= 1);
   });
 
+  test('ubah harga + HPP sekaligus dari pusat: toko dipilih, satu transaksi, validasi, peringatan', async () => {
+    const t = '2026-12-01T00:00:00Z';
+    const barangId = crypto.randomUUID();
+    await db.pool.query('INSERT INTO barang (id, barcode, nama, kategori_id, satuan, aktif, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)', [barangId, '8990000009991', 'Teh Celup Contoh', A.kategori.id, 'pak', t, t]);
+    for (const [toko, hppAwal] of [[A, 16000], [B, 16500]]) {
+      await db.pool.query('INSERT INTO barang_cabang (cabang_id, barang_id, aktif, stok_minimum, created_at, updated_at) VALUES (?, ?, 1, 0, ?, ?)', [toko.cabang.id, barangId, t, t]);
+      await db.pool.query('INSERT INTO hpp_barang (id, cabang_id, barang_id, hpp, ref_id, created_at) VALUES (?, ?, ?, ?, NULL, ?)', [crypto.randomUUID(), toko.cabang.id, barangId, hppAwal, t]);
+    }
+    await db.pool.query(
+      "INSERT INTO harga_jual (id, barang_id, cabang_id, harga, sumber, ref_id, alasan, dibuat_oleh, disetujui_oleh, berlaku_mulai, created_at) VALUES (?, ?, NULL, 18000, 'pusat', NULL, '', ?, NULL, ?, ?)",
+      [crypto.randomUUID(), barangId, admin.id, t, t],
+    );
+    const kirim = (isi) => minta('POST', '/api/pusat/harga-hpp', { token: tokenAdmin, isi: { barang_id: barangId, ...isi } });
+    const hppDi = async (toko) => {
+      const [[r]] = await db.pool.query('SELECT hpp FROM hpp_barang WHERE cabang_id = ? AND barang_id = ? ORDER BY created_at DESC LIMIT 1', [toko.cabang.id, barangId]);
+      return Number(r.hpp);
+    };
+    const jumlah = async (tabel) => Number((await db.pool.query(`SELECT COUNT(*) AS n FROM ${tabel} WHERE barang_id = ?`, [barangId]))[0][0].n);
+
+    assert.equal((await minta('POST', '/api/pusat/harga-hpp', { isi: { barang_id: barangId, hpp_baru: 1 } })).status, 401);
+    const kosong = await kirim({});
+    assert.equal(kosong.status, 400);
+    assert.match(kosong.isi.galat, /harga jual atau HPP/);
+    const tanpaToko = await kirim({ hpp_baru: 16500 });
+    assert.equal(tanpaToko.status, 400);
+    assert.match(tanpaToko.isi.galat, /Pilih toko/);
+    const bukanToko = await kirim({ hpp_baru: 16500, cabang_ids: [crypto.randomUUID()] });
+    assert.equal(bukanToko.status, 404);
+
+    // Gagal di tengah (grosir di bawah HPP baru) → HPP tidak berubah sama sekali.
+    const hppAwalA = await hppDi(A);
+    const gagal = await kirim({ hpp_baru: 17000, cabang_ids: [A.cabang.id, B.cabang.id], harga: 19000, grosir: [{ min_qty: 10, harga: 16000 }], alasan: 'Promo' });
+    assert.equal(gagal.status, 400, JSON.stringify(gagal.isi));
+    assert.match(gagal.isi.galat, /Tingkat grosir 1/);
+    assert.equal(await hppDi(A), hppAwalA);
+    assert.equal(await hppDi(B), 16500);
+    assert.equal(await jumlah('hpp_barang'), 2, 'tidak ada baris HPP baru');
+    assert.equal(await jumlah('harga_jual'), 1, 'tidak ada baris harga baru');
+
+    // Harga berubah tanpa alasan ditolak, HPP ikut batal.
+    const tanpaAlasan = await kirim({ hpp_baru: 16100, cabang_ids: [A.cabang.id], harga: 20000 });
+    assert.equal(tanpaAlasan.status, 400);
+    assert.equal(await hppDi(A), 16000);
+
+    // Berhasil: A berubah, B sudah 16500 → dilewati.
+    const ok = await kirim({ hpp_baru: 16500, cabang_ids: [A.cabang.id, B.cabang.id], harga: 19000, grosir: [{ min_qty: 10, harga: 18000 }], alasan: 'Promo' });
+    assert.equal(ok.status, 201, JSON.stringify(ok.isi));
+    assert.equal(ok.isi.hpp_diubah.length, 1);
+    assert.equal(ok.isi.hpp_diubah[0].cabang_id, A.cabang.id);
+    assert.equal(ok.isi.hpp_diubah[0].hpp_lama, 16000);
+    assert.deepEqual(ok.isi.hpp_dilewati, [B.cabang.id]);
+    assert.equal(await hppDi(A), 16500);
+    const [[hj]] = await db.pool.query('SELECT * FROM harga_jual WHERE id = ?', [ok.isi.harga_jual_id]);
+    assert.equal(Number(hj.harga), 19000);
+    assert.equal(hj.cabang_id, null);
+    assert.equal(hj.alasan, 'Promo');
+    const [[g]] = await db.pool.query('SELECT * FROM harga_grosir WHERE harga_jual_id = ?', [hj.id]);
+    assert.deepEqual({ min_qty: Number(g.min_qty), harga: Number(g.harga) }, { min_qty: 10, harga: 18000 });
+
+    // HPP saja: tidak butuh alasan; HPP di atas harga jual hanya peringatan; HPP sama di semua toko ditolak.
+    const jeda = () => new Promise((r) => setTimeout(r, 1100)); // created_at hanya akurat sampai detik
+    await jeda();
+    const hargaSebelum = await jumlah('harga_jual');
+    const hanyaHpp = await kirim({ hpp_baru: 19500, cabang_ids: [A.cabang.id, B.cabang.id] });
+    assert.equal(hanyaHpp.status, 201, JSON.stringify(hanyaHpp.isi));
+    assert.equal(hanyaHpp.isi.hpp_diubah.length, 2);
+    assert.equal(hanyaHpp.isi.harga_jual_id, null);
+    assert.match(hanyaHpp.isi.peringatan[0], /di atas harga jual/);
+    assert.equal(await jumlah('harga_jual'), hargaSebelum);
+    assert.equal(await hppDi(B), 19500);
+    await jeda();
+    const semuaSama = await kirim({ hpp_baru: 19500, cabang_ids: [A.cabang.id, B.cabang.id] });
+    assert.equal(semuaSama.status, 400);
+    assert.match(semuaSama.isi.galat, /sama dengan HPP sekarang/);
+
+    // Harga saja tetap jalan seperti endpoint /harga.
+    const hargaSaja = await kirim({ harga: 21000, alasan: 'Lainnya' });
+    assert.equal(hargaSaja.status, 201, JSON.stringify(hargaSaja.isi));
+    const [log] = await db.pool.query("SELECT aksi FROM log_aktivitas WHERE aksi IN ('ubah_hpp', 'ubah_harga_pusat')");
+    assert.ok(log.length >= 4);
+  });
+
   test('usulan HPP kasir: Admin pusat menyetujui, HPP sampai ke toko; keputusan kedua ditolak; toko lebih dulu menang', async () => {
     const t = '2026-12-18T02:00:00Z';
     const usulan = (hppBaru, ekstra = {}) => ({

@@ -91,14 +91,6 @@ class UsulanHppBaris {
   final DateTime? diputuskanPada;
 }
 
-const alasanUbahHarga = [
-  'Harga dari supplier naik',
-  'Harga dari supplier turun',
-  'Promo',
-  'Harga sebelumnya salah',
-  'Lainnya',
-];
-
 /// Perubahan harga (tanpa barang masuk) dan antrean label rak.
 class HargaRepo {
   HargaRepo(this._db);

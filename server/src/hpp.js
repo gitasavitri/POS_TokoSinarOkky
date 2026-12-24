@@ -8,7 +8,7 @@ import { GalatPengguna, adalahUuid, bulat, buatId, isoUtc, wajib } from './umum.
 
 const STATUS = ['menunggu', 'disetujui', 'ditolak'];
 
-async function hppSekarang(kon, cabangId, barangId) {
+export async function hppSekarang(kon, cabangId, barangId) {
   const r = await satu(kon, 'SELECT hpp FROM hpp_barang WHERE cabang_id = ? AND barang_id = ? ORDER BY created_at DESC LIMIT 1', [cabangId, barangId]);
   return r ? Number(r.hpp) : null;
 }

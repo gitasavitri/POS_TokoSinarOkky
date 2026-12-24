@@ -131,33 +131,94 @@ void main() {
     await sesi.keluar();
   });
 
-  testWidgets('harga pusat: grosir di bawah HPP ditolak sebelum dikirim; yang benar terkirim', (t) async {
-    final (sesi, api) = await _pasang(t);
+  Future<Finder> bukaDialogHarga(WidgetTester t) async {
     await t.tap(_ubin(MenuPusat.barang));
     await t.pump(const Duration(milliseconds: 300));
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.text('Gula Pasir 1 kg'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    final dialog = find.byType(AlertDialog);
-    final isian = find.descendant(of: dialog, matching: find.byType(TextField));
-    // isian: 0 eceran, 1 min qty, 2 harga grosir, 3 alasan
+    return find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+  }
+
+  testWidgets('harga pusat: grosir di bawah HPP ditolak sebelum dikirim; alasan dropdown wajib; yang benar terkirim', (t) async {
+    final (sesi, api) = await _pasang(t);
+    final isian = await bukaDialogHarga(t);
+    expect(find.text('Ubah harga & HPP'), findsOneWidget);
+    expect(find.byKey(const ValueKey('alasan')), findsNothing, reason: 'alasan baru muncul kalau harga berubah');
+    // grosir tersembunyi sampai dibuka. Isian: 0 harga jual, 1 min qty, 2 harga grosir, 3 HPP baru
+    await t.tap(find.byKey(const ValueKey('atur-grosir')));
+    await t.pump();
     await t.enterText(isian.at(0), '18000');
     await t.enterText(isian.at(2), '16000');
-    await t.enterText(isian.at(3), 'Harga supplier naik');
     await t.pump();
+    expect(find.byKey(const ValueKey('alasan')), findsOneWidget);
     if (_gambar) await _foto(t, '30-dialog-harga');
-    await t.tap(find.text('Simpan untuk semua toko'));
+    await t.tap(find.text('Simpan'));
     await t.pump();
-    expect(find.textContaining('HPP'), findsWidgets);
-    expect(api.hargaTerkirim, isEmpty);
+    expect(find.textContaining('Tingkat 1'), findsOneWidget);
+    expect(api.hargaHppTerkirim, isEmpty);
 
     await t.enterText(isian.at(2), '17500');
-    await t.tap(find.text('Simpan untuk semua toko'));
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+    expect(find.textContaining('Pilih alasan'), findsOneWidget);
+    expect(api.hargaHppTerkirim, isEmpty);
+
+    await t.tap(find.byKey(const ValueKey('alasan')));
     await t.pump(const Duration(milliseconds: 300));
-    expect(api.hargaTerkirim.single.eceran, 18000);
-    expect(api.hargaTerkirim.single.grosir.single, const TingkatGrosir(minQty: 10, harga: 17500));
-    expect(api.hargaTerkirim.single.alasan, 'Harga supplier naik');
+    await t.tap(find.text('Harga dari supplier naik').last);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Simpan'));
+    await t.pump(const Duration(milliseconds: 300));
+    final k = api.hargaHppTerkirim.single;
+    expect(k.eceran, 18000);
+    expect(k.grosir!.single, const TingkatGrosir(minQty: 10, harga: 17500));
+    expect(k.alasan, 'Harga dari supplier naik');
+    expect(k.hppBaru, isNull);
+    expect(k.cabangIds, isNull);
+    await sesi.keluar();
+  });
+
+  testWidgets('harga pusat: HPP saja tanpa alasan, toko dipilih lewat centang; tanpa toko ditolak', (t) async {
+    final (sesi, api) = await _pasang(t);
+    api.dijualDi.addAll({'c2': true, 'c3': true});
+    await bukaDialogHarga(t);
+    expect(find.text('Semua toko (3)'), findsOneWidget);
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+    expect(find.text('Belum ada yang diubah.'), findsOneWidget);
+
+    await t.enterText(find.byKey(const ValueKey('hpp-baru')), '16800');
+    await t.pump();
+    expect(find.byKey(const ValueKey('alasan')), findsNothing, reason: 'HPP saja tidak butuh alasan');
+    await t.tap(find.byKey(const ValueKey('pilih-toko')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('toko-c2')));
+    await t.pump();
+    expect(find.text('2 dari 3 toko'), findsOneWidget);
+    if (_gambar) await _foto(t, '31-dialog-hpp-pilih-toko');
+
+    await t.tap(find.byKey(const ValueKey('pilih-semua-toko'))); // semua terpilih lagi → tekan lagi = kosongkan
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('pilih-semua-toko')));
+    await t.pump();
+    await t.tap(find.text('Simpan'));
+    await t.pump();
+    expect(find.text('Pilih minimal satu toko untuk HPP baru.'), findsOneWidget);
+    expect(api.hargaHppTerkirim, isEmpty);
+
+    await t.tap(find.byKey(const ValueKey('pilih-semua-toko')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('toko-c2')));
+    await t.pump();
+    await t.tap(find.text('Simpan'));
+    await t.pump(const Duration(milliseconds: 300));
+    final k = api.hargaHppTerkirim.single;
+    expect(k.hppBaru, 16800);
+    expect(k.cabangIds, ['c1', 'c3']);
+    expect(k.eceran, isNull, reason: 'harga tidak berubah, jadi tidak dikirim');
+    expect(k.alasan, isNull);
     await sesi.keluar();
   });
 

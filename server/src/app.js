@@ -5,6 +5,7 @@ import { buatKodePendaftaran, cekPerangkat, cekSesi, daftarPerangkat as daftarka
 import { satu, transaksi } from './db.js';
 import * as pusat from './pusat.js';
 import * as hpp from './hpp.js';
+import { ubahHargaDanHppPusat } from './harga_hpp_pusat.js';
 import * as masukPusat from './barang_masuk_pusat.js';
 import * as usulan from './usulan.js';
 import { MAKS_AMBIL, MAKS_KIRIM, ambilPerubahan, terimaKiriman } from './sinkron.js';
@@ -106,6 +107,10 @@ export function buatApp(pool, { trustProxy = false, catatGalat = console.error, 
     res.json(await transaksi(pool, (kon) => pusat.salinDaftarBarang(kon, req.body ?? {}, req.admin.id))),
   );
   r.post('/harga', async (req, res) => res.status(201).json(await pusat.ubahHargaPusatTransaksi(pool, req.body ?? {}, req.admin.id)));
+
+  r.post('/harga-hpp', async (req, res) =>
+    res.status(201).json(await transaksi(pool, (kon) => ubahHargaDanHppPusat(kon, req.body ?? {}, req.admin.id))),
+  );
 
   r.get('/usulan-harga', async (req, res) => res.json(await usulan.daftarUsulan(pool, req.query)));
   r.post('/usulan-harga/:id/putuskan', async (req, res) =>

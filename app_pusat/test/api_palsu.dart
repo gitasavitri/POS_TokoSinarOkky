@@ -168,6 +168,21 @@ class ApiPalsu implements ApiPusat {
     return const [];
   }
 
+  final hargaHppTerkirim = <({String barangId, int? eceran, List<TingkatGrosir>? grosir, String? alasan, int? hppBaru, List<String>? cabangIds})>[];
+
+  @override
+  Future<HasilUbahHargaHpp> ubahHargaDanHpp({
+    required String barangId,
+    int? eceran,
+    List<TingkatGrosir>? grosir,
+    String? alasan,
+    int? hppBaru,
+    List<String>? cabangIds,
+  }) async {
+    hargaHppTerkirim.add((barangId: barangId, eceran: eceran, grosir: grosir, alasan: alasan, hppBaru: hppBaru, cabangIds: cabangIds));
+    return HasilUbahHargaHpp(hppDiubah: cabangIds?.length ?? 0, hppDilewati: 0, hargaDiubah: eceran != null, peringatan: const []);
+  }
+
   @override
   Future<List<BarangKembar>> barangKembar() => _jawab(const []);
 

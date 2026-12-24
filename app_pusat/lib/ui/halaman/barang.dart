@@ -115,7 +115,7 @@ class _IsiBarangState extends State<IsiBarang> {
       ]);
 }
 
-/// Ubah harga eceran + tingkat grosir untuk semua toko. Mengembalikan true kalau tersimpan.
+/// Ubah harga jual (semua toko) dan/atau HPP (toko terpilih) dalam satu simpan. Mengembalikan true kalau tersimpan.
 Future<bool> dialogHarga(BuildContext context, BarangPusat b) async {
   final hasil = await showDialog<bool>(context: context, barrierDismissible: false, builder: (_) => _DialogHarga(barang: b, sesi: context.sesi));
   return hasil ?? false;
@@ -134,27 +134,73 @@ class _DialogHargaState extends State<_DialogHarga> {
   late final List<(TextEditingController, TextEditingController)> _tingkat = [
     for (final t in widget.barang.harga?.grosir ?? const <TingkatGrosir>[]) (TextEditingController(text: '${t.minQty}'), TextEditingController(text: formatAngka(t.harga))),
   ];
-  final _alasan = TextEditingController();
+  final _hpp = TextEditingController();
+  String? _alasan;
   String? _galat;
   bool _sibuk = false;
+  bool _grosirTerbuka = false;
+  bool _pilihToko = false;
+  List<TokoBarang>? _toko;
+  final _dipilih = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _muatToko();
+  }
+
+  Future<void> _muatToko() async {
+    try {
+      final semua = await widget.sesi.pakai((api) => api.tokoBarang(widget.barang.id));
+      if (!mounted) return;
+      setState(() {
+        _toko = [for (final t in semua) if (t.dijual) t];
+        _dipilih.addAll(_toko!.map((t) => t.cabangId));
+      });
+    } on GalatServer catch (e) {
+      if (mounted) setState(() => _galat = e.pesan);
+    }
+  }
 
   List<TingkatGrosir> get _grosir => [for (final (q, h) in _tingkat) TingkatGrosir(minQty: bacaAngka(q.text), harga: bacaAngka(h.text))];
+  int? get _hppBaru => _hpp.text.trim().isEmpty ? null : bacaAngka(_hpp.text);
+
+  RencanaUbahHargaHpp get _rencana => rencanaUbahHargaHpp(
+        eceranLama: widget.barang.harga?.eceran,
+        grosirLama: widget.barang.harga?.grosir ?? const [],
+        eceran: bacaAngka(_eceran.text),
+        grosir: _grosir,
+        alasan: _alasan,
+        hppBaru: _hppBaru,
+        jumlahTokoHpp: _dipilih.length,
+        hppTertinggi: widget.barang.hppTertinggi,
+      );
 
   Future<void> _simpan() async {
-    final eceran = bacaAngka(_eceran.text);
-    final salah = periksaTingkatGrosir(eceran: eceran, hpp: widget.barang.hppTertinggi, tingkat: _grosir);
-    if (eceran <= 0) return setState(() => _galat = 'Isi harga eceran.');
-    if (salah.isNotEmpty) return setState(() => _galat = 'Tingkat ${salah.keys.first + 1}: ${salah.values.first}');
-    if (_alasan.text.trim().isEmpty) return setState(() => _galat = 'Isi alasan perubahan harga.');
+    final r = _rencana;
+    if (r.galat != null) return setState(() => _galat = r.galat);
     setState(() {
       _sibuk = true;
       _galat = null;
     });
     try {
-      final peringatan = await widget.sesi.pakai((api) => api.ubahHarga(barangId: widget.barang.id, eceran: eceran, grosir: _grosir, alasan: _alasan.text.trim()));
+      final h = await widget.sesi.pakai((api) => api.ubahHargaDanHpp(
+            barangId: widget.barang.id,
+            eceran: r.ubahHarga ? bacaAngka(_eceran.text) : null,
+            grosir: r.ubahHarga ? _grosir : null,
+            alasan: r.ubahHarga ? _alasan : null,
+            hppBaru: r.ubahHpp ? _hppBaru : null,
+            cabangIds: r.ubahHpp ? _dipilih.toList() : null,
+          ));
       if (!mounted) return;
       Navigator.pop(context, true);
-      tampilkanPesan(context, peringatan.isEmpty ? 'Harga baru dikirim ke semua toko (± 1–2 menit).' : 'Tersimpan. ${peringatan.join(' ')}');
+      final bagian = [
+        if (h.hargaDiubah) 'Harga baru dikirim ke semua toko (± 1–2 menit).',
+        if (h.hppDiubah > 0) 'HPP diubah di ${h.hppDiubah} toko.',
+        if (h.hppDilewati > 0) '${h.hppDilewati} toko dilewati (HPP sudah sama).',
+        ...h.peringatan,
+      ];
+      tampilkanPesan(context, bagian.join(' '));
     } on GalatServer catch (e) {
       setState(() => _galat = e.pesan);
     } finally {
@@ -162,68 +208,143 @@ class _DialogHargaState extends State<_DialogHarga> {
     }
   }
 
+  Widget _grosirEditor(BarangPusat b) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, (q, h)) in _tingkat.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(children: [
+              SizedBox(
+                width: 130,
+                child: TextField(
+                  controller: q,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setState(() => _galat = null),
+                  style: const TextStyle(fontSize: 18),
+                  decoration: InputDecoration(labelText: 'Min. jumlah', suffixText: b.satuan),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: InputRupiah(controller: h, label: 'Harga per ${b.satuan}', onChanged: (_) => setState(() => _galat = null))),
+              IconButton(onPressed: () => setState(() => _tingkat.removeAt(i)), icon: const Icon(Icons.delete_outline, color: Warna.merah)),
+            ]),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _tingkat.length >= 5 ? null : () => setState(() => _tingkat.add((TextEditingController(), TextEditingController()))),
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah tingkat grosir'),
+          ),
+        ),
+      ]);
+
+  Widget _bagianToko() {
+    final toko = _toko;
+    if (toko == null) return const Text('Memuat daftar toko…', style: TextStyle(color: Warna.teksPudar));
+    if (toko.isEmpty) return const Text('Barang ini belum dijual di toko mana pun.', style: TextStyle(color: Warna.teksPudar));
+    final ringkas = _dipilih.length == toko.length ? 'Semua toko (${toko.length})' : '${_dipilih.length} dari ${toko.length} toko';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(border: Border.all(color: Warna.garis), borderRadius: BorderRadius.circular(8)),
+        child: Row(children: [
+          Expanded(child: Text(ringkas, style: const TextStyle(fontSize: 17))),
+          TextButton(key: const ValueKey('pilih-toko'), onPressed: () => setState(() => _pilihToko = !_pilihToko), child: Text(_pilihToko ? 'Tutup' : 'Pilih toko')),
+        ]),
+      ),
+      if (_pilihToko) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const ValueKey('pilih-semua-toko'),
+            onPressed: () => setState(() {
+              if (_dipilih.length == toko.length) {
+                _dipilih.clear();
+              } else {
+                _dipilih.addAll(toko.map((t) => t.cabangId));
+              }
+            }),
+            child: Text(_dipilih.length == toko.length ? 'Kosongkan semua' : 'Pilih semua'),
+          ),
+        ),
+        for (final t in toko)
+          SwitchListTile(
+            key: ValueKey('toko-${t.cabangId}'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _dipilih.contains(t.cabangId),
+            title: Text('${t.kode} · ${t.nama}', style: const TextStyle(fontSize: 17)),
+            onChanged: (v) => setState(() {
+              _galat = null;
+              v ? _dipilih.add(t.cabangId) : _dipilih.remove(t.cabangId);
+            }),
+          ),
+      ],
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = widget.barang;
     final eceran = bacaAngka(_eceran.text);
-    final hpp = b.hppTertinggi;
+    final hppAcuan = _hppBaru ?? b.hppTertinggi;
+    final r = _rencana;
     return AlertDialog(
-      title: Text('Harga ${b.nama}', style: const TextStyle(fontWeight: FontWeight.w800)),
+      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Ubah harga & HPP', style: TextStyle(fontWeight: FontWeight.w800)),
+        Text(b.nama, style: const TextStyle(fontSize: 16, color: Warna.teksPudar, fontWeight: FontWeight.w400)),
+      ]),
       content: SizedBox(
-        width: 620,
+        width: 460,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(
-              'HPP tertinggi di toko: ${hpp == null ? 'belum ada' : formatRupiah(hpp)}'
-              '${b.harga == null ? '' : ' · Harga pusat sekarang: ${formatRupiah(b.harga!.eceran)}'}',
-              style: const TextStyle(fontSize: 16, color: Warna.teksPudar),
-            ),
-            const SizedBox(height: 16),
-            InputRupiah(controller: _eceran, label: 'Harga eceran per ${b.satuan}', onChanged: (_) => setState(() {})),
-            if (hpp != null && eceran > 0 && eceran <= hpp)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: KotakPesan('Harga eceran sama dengan atau di bawah HPP: toko akan rugi.', jenis: JenisPesan.perhatian),
-              ),
-            const SizedBox(height: 18),
-            const Text('Harga grosir (opsional) — berlaku untuk seluruh jumlah di baris belanja', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            for (final (i, (q, h)) in _tingkat.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(children: [
-                  SizedBox(
-                    width: 150,
-                    child: TextField(
-                      controller: q,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      style: const TextStyle(fontSize: 18),
-                      decoration: InputDecoration(labelText: 'Min. jumlah', suffixText: b.satuan),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: InputRupiah(controller: h, label: 'Harga per ${b.satuan}')),
-                  IconButton(onPressed: () => setState(() => _tingkat.removeAt(i)), icon: const Icon(Icons.delete_outline, color: Warna.merah)),
-                ]),
-              ),
+            InputRupiah(controller: _eceran, label: 'Harga jual per ${b.satuan}', onChanged: (_) => setState(() => _galat = null)),
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _tingkat.length >= 5 ? null : () => setState(() => _tingkat.add((TextEditingController(), TextEditingController()))),
-                icon: const Icon(Icons.add),
-                label: const Text('Tambah tingkat grosir'),
+              child: TextButton(
+                key: const ValueKey('atur-grosir'),
+                onPressed: () => setState(() => _grosirTerbuka = !_grosirTerbuka),
+                child: Text(_grosirTerbuka ? 'Tutup harga grosir' : (_tingkat.isEmpty ? 'Atur harga grosir' : 'Harga grosir (${_tingkat.length} tingkat)')),
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(controller: _alasan, style: const TextStyle(fontSize: 18), decoration: const InputDecoration(labelText: 'Alasan (wajib), mis. harga supplier naik')),
+            if (_grosirTerbuka) _grosirEditor(b),
+            const SizedBox(height: 6),
+            InputRupiah(
+              key: const ValueKey('hpp-baru'),
+              controller: _hpp,
+              label: 'HPP baru (kosongkan kalau tidak diubah)',
+              onChanged: (_) => setState(() => _galat = null),
+            ),
+            if (hppAcuan != null && eceran > 0 && eceran <= hppAcuan)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: KotakPesan('Harga jual sama dengan atau di bawah HPP: toko akan rugi.', jenis: JenisPesan.perhatian),
+              ),
+            if (r.ubahHarga) ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('alasan'),
+                initialValue: _alasan,
+                decoration: const InputDecoration(labelText: 'Alasan ubah harga'),
+                items: [for (final a in alasanUbahHarga) DropdownMenuItem(value: a, child: Text(a))],
+                onChanged: (v) => setState(() {
+                  _alasan = v;
+                  _galat = null;
+                }),
+              ),
+            ],
+            const SizedBox(height: 14),
+            const Text('HPP berlaku di', style: TextStyle(fontSize: 14, color: Warna.teksPudar)),
+            const SizedBox(height: 4),
+            _bagianToko(),
             if (_galat != null) ...[const SizedBox(height: 12), KotakPesan(_galat!, jenis: JenisPesan.galat)],
           ]),
         ),
       ),
       actions: [
         OutlinedButton(onPressed: _sibuk ? null : () => Navigator.pop(context, false), child: const Text('Batal')),
-        FilledButton(onPressed: _sibuk ? null : _simpan, child: Text(_sibuk ? 'Menyimpan…' : 'Simpan untuk semua toko')),
+        FilledButton(onPressed: _sibuk ? null : _simpan, child: Text(_sibuk ? 'Menyimpan…' : 'Simpan')),
       ],
     );
   }

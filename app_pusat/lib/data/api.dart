@@ -28,6 +28,17 @@ abstract class ApiPusat {
 
   /// Harga baru untuk semua toko. Mengembalikan peringatan (mis. harga ≤ HPP).
   Future<List<String>> ubahHarga({required String barangId, required int eceran, required List<TingkatGrosir> grosir, required String alasan});
+
+  /// Ubah harga jual (semua toko) dan/atau HPP (toko di [cabangIds]) dalam satu simpan. Salah satunya boleh null.
+  /// [alasan] wajib kalau [eceran] dikirim.
+  Future<HasilUbahHargaHpp> ubahHargaDanHpp({
+    required String barangId,
+    int? eceran,
+    List<TingkatGrosir>? grosir,
+    String? alasan,
+    int? hppBaru,
+    List<String>? cabangIds,
+  });
   Future<List<BarangKembar>> barangKembar();
 
   Future<RingkasanPusat> ringkasan(DateTime dari, DateTime sampai, {String? cabangId});
@@ -179,6 +190,26 @@ class ApiHttp implements ApiPusat {
       'alasan': alasan,
     });
     return [for (final p in (r['peringatan'] as List? ?? const [])) '$p'];
+  }
+
+  @override
+  Future<HasilUbahHargaHpp> ubahHargaDanHpp({
+    required String barangId,
+    int? eceran,
+    List<TingkatGrosir>? grosir,
+    String? alasan,
+    int? hppBaru,
+    List<String>? cabangIds,
+  }) async {
+    final r = await _minta('POST', '/api/pusat/harga-hpp', isi: {
+      'barang_id': barangId,
+      'harga': ?eceran,
+      if (eceran != null) 'grosir': [for (final g in grosir ?? const <TingkatGrosir>[]) {'min_qty': g.minQty, 'harga': g.harga}],
+      if (eceran != null) 'alasan': alasan,
+      'hpp_baru': ?hppBaru,
+      if (hppBaru != null) 'cabang_ids': cabangIds,
+    });
+    return HasilUbahHargaHpp.dariJson(r);
   }
 
   @override

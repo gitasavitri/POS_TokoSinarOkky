@@ -439,6 +439,21 @@ class UsulanHppPusat {
 }
 
 /// Satu toko dan apakah toko itu menjual suatu barang. [dijual] null = barang belum pernah ada di toko itu.
+/// Hasil simpan Ubah harga & HPP: toko yang HPP-nya berubah, yang dilewati (HPP sudah sama), dan peringatan dari server.
+class HasilUbahHargaHpp {
+  const HasilUbahHargaHpp({required this.hppDiubah, required this.hppDilewati, required this.hargaDiubah, required this.peringatan});
+  factory HasilUbahHargaHpp.dariJson(Map<String, Object?> j) => HasilUbahHargaHpp(
+        hppDiubah: ((j['hpp_diubah'] as List?) ?? const []).length,
+        hppDilewati: ((j['hpp_dilewati'] as List?) ?? const []).length,
+        hargaDiubah: j['harga_jual_id'] != null,
+        peringatan: [for (final p in (j['peringatan'] as List? ?? const [])) '$p'],
+      );
+  final int hppDiubah;
+  final int hppDilewati;
+  final bool hargaDiubah;
+  final List<String> peringatan;
+}
+
 class TokoBarang {
   const TokoBarang({required this.cabangId, required this.kode, required this.nama, required this.dijual, required this.pernahAda});
   factory TokoBarang.dariJson(Map<String, Object?> j) => TokoBarang(
